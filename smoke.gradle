@@ -1,0 +1,72 @@
+// Run the same in-client checks from the correct development namespace.
+def legacyBuild = name == 'legacy'
+def suffix = name
+def rootJar = rootProject.tasks.jar
+def runtimeMod = rootJar
+if (legacyBuild) {
+    // The development game uses Mojang names. The shipped legacy classes use Intermediary.
+    runtimeMod = tasks.register('namedSmokeBundle',Jar) {
+        dependsOn rootJar, classes
+        archiveFileName='momohub-named-test.jar'
+        destinationDirectory=layout.buildDirectory.dir('fixtures')
+        from({zipTree(rootJar.archiveFile.get().asFile)}) { exclude 'dev/momohub/legacy/**','dev/momohub/mixin/legacy/**' }
+        from sourceSets.main.output
+    }
+}
+def sources=tasks.register('smokeSources',Sync) {
+    inputs.file(rootProject.file('smoke.gradle'))
+    into layout.buildDirectory.dir('generated/check')
+    from(rootProject.file('src/smoke/java')) {
+        filteringCharset='UTF-8'
+        filter { String s ->
+            s=s.replace('import dev.momohub.MomoHub;', "import dev.momohub.${suffix}.MomoHub;")
+               .replace('dev.momohub.reply.runtime.', "dev.momohub.$suffix"+'.reply.runtime.')
+               .replace('import dev.momohub.ui.HubScreen;', "import dev.momohub.${suffix}.ui.HubScreen;")
+            if(!legacyBuild) s=s.replace('client.getOverlay()', 'client.gui.overlay()')
+                .replace('client.screen','client.gui.screen()').replace('client.setScreen(','client.gui.setScreen(')
+                .replace('Screenshot.grab(new File("."),name,client.getMainRenderTarget(),1,msg->saved++);',
+                         'Screenshot.grab(client,false); saved++;')
+            if(suffix=='v263') s=s.replace('new KeyEvent(71,0,2)','new KeyEvent(10,0,64)')
+            return s
+        }
+    }
+}
+sourceSets {
+    smoke {
+        java.srcDir(sources)
+        resources.srcDir(rootProject.file('src/smoke/resources'))
+        compileClasspath += sourceSets.main.output + sourceSets.main.compileClasspath
+    }
+}
+def carpetSmoke = rootProject.hasProperty('carpetSmoke')
+def clientDir = carpetSmoke ? 'build/carpet-smoke' : 'build/smoke'
+loom.runs.client.runDir clientDir
+if (carpetSmoke) loom.runs.client.vmArg '-Dmomohub.carpetSmoke=true'
+tasks.register('smokeJar', Jar) {
+    from sourceSets.smoke.output
+    destinationDirectory = file(clientDir+'/mods')
+    archiveFileName = 'momohub-smoke.jar'
+}
+tasks.named('runClient') {
+    dependsOn 'smokeJar', runtimeMod
+    classpath = configurations.runtimeClasspath + files(runtimeMod)
+}
+
+if (carpetSmoke && !legacyBuild) {
+    // MaLiLib enables vanilla shader validation under the development launcher.
+    // Use the ordinary Fabric entrypoint to test the shipped 26.x jar.
+    tasks.register('runCarpetProductionCheck', JavaExec) {
+        dependsOn 'smokeJar', rootJar
+        mainClass = 'net.fabricmc.loader.impl.launch.knot.KnotClient'
+        classpath = configurations.runtimeClasspath + files(rootJar)
+        workingDir file(clientDir)
+        javaLauncher = javaToolchains.launcherFor { languageVersion = JavaLanguageVersion.of(25) }
+        jvmArgs '-Dmomohub.carpetSmoke=true'
+        doFirst {
+            def api = configurations.runtimeClasspath.files.find { it.name ==~ /fabric-api-[0-9].*[.]jar/ }
+            if (api == null) throw new GradleException('Fabric API jar is missing from the smoke test classpath')
+            systemProperty 'fabric.addMods', files(rootJar, api).asPath
+        }
+        args '--gameDir', '.', '--accessToken', '0', '--version', suffix == 'v262' ? '26.2' : '26.3'
+    }
+}

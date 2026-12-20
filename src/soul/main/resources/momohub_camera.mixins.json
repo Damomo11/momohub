@@ -1,0 +1,37 @@
+{
+  "required": true,
+  "minVersion": "0.8",
+  "package": "dev.momohub.camera.mixin",
+  "compatibilityLevel": "JAVA_25",
+  "plugin": "dev.momohub.camera.mixin.SoulOutPlusMixinPlugin",
+  "mixins": [],
+  "client": [
+    "MixinEntity",
+    "MixinLocalPlayer",
+    "MixinCameraRange",
+    "MixinGameRenderer",
+    "MixinGameRendererHand",
+    "MixinGameRendererHand263",
+    "MixinHandStability",
+    "MixinHandStability263",
+    "MixinLevelExtractor",
+    "MixinLevelRenderBody",
+    "MixinLevelRenderer261",
+    "MixinLevelRenderBody261",
+    "MixinMultiPlayerGameMode",
+    "MixinPlayer",
+    "MixinGuiCameraPlayer",
+    "MixinGui261",
+    "MixinAbstractContainerScreen",
+    "MixinCamera",
+    "MixinScreenEffectRenderer",
+    "MixinScreenEffect261",
+    "MixinScreenEffect263",
+    "MixinMinecraft",
+    "MixinMouseHandler",
+    "MixinMiniHudEntitiesHandler"
+  ],
+  "injectors": {
+    "defaultRequire": 1
+  }
+}

@@ -1,0 +1,9 @@
+{
+  "schemaVersion": 1,
+  "id": "momohub-smoke",
+  "version": "1.0.0",
+  "name": "MomoHub smoke test",
+  "environment": "client",
+  "entrypoints": { "client": ["dev.momohub.smoke.ClientCheck"] },
+  "depends": { "momohub": "*" }
+}

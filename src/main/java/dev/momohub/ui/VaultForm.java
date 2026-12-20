@@ -1,0 +1,68 @@
+package dev.momohub.ui;
+
+import dev.momohub.vault.VaultColors;
+import dev.momohub.vault.VaultOptions;
+import java.util.List;
+import java.util.function.Consumer;
+import java.util.function.Supplier;
+import static dev.momohub.ui.ConfigForm.*;
+
+final class VaultForm {
+    private VaultForm() {}
+
+    static ConfigForm create(VaultOptions options) {
+        return new ConfigForm(List.of(
+            new Section("显示",List.of(
+                new Choice("追踪宝库",kindLabels(),()->options.kind.ordinal(),
+                    index->options.kind=VaultOptions.VaultKind.values()[index]),
+                color("不祥宝库颜色",()->options.ominousColor,value->options.ominousColor=value),
+                color("普通宝库颜色",()->options.normalColor,value->options.normalColor=value),
+                new Numeric("追踪范围","格",VaultOptions.MIN_RANGE_BLOCKS,VaultOptions.MAX_RANGE_BLOCKS,1,true,
+                    ()->VaultOptions.clampRange(options.rangeBlocks),
+                    value->options.rangeBlocks=VaultOptions.clampRange(value)))),
+            new Section("追踪线",List.of(
+                new Toggle("显示追踪线",()->options.renderTracers,value->options.renderTracers=value),
+                color("追踪线颜色",()->options.tracerColor,value->options.tracerColor=value),
+                new Toggle("仅手持指定物品时显示",()->options.tracerRequiresItem,
+                    value->options.tracerRequiresItem=value),
+                new TextList("手持物品",()->options.tracerItems,options::setTracerItems,
+                    value->VaultOptions.validItemId(value)?null:"请输入有效的物品 ID"))),
+            new Section("已开启",List.of(
+                new Choice("已开启宝库",excludedLabels(),()->options.excludedMode.ordinal(),
+                    index->options.excludedMode=VaultOptions.ExcludedMode.values()[index]),
+                color("已开启颜色",()->options.excludedColor,value->options.excludedColor=value))),
+            new Section("刷新",List.of(
+                new Toggle("启用定时刷新",()->options.refreshEnabled,value->options.refreshEnabled=value),
+                new Choice("刷新范围",scopeLabels(),()->options.refreshScope.ordinal(),
+                    index->options.refreshScope=VaultOptions.RefreshScope.values()[index]),
+                new Choice("刷新方式",modeLabels(),()->options.refreshMode.ordinal(),
+                    index->options.refreshMode=VaultOptions.RefreshMode.values()[index]),
+                new Numeric("冷却时间","秒",VaultOptions.MIN_REFRESH_SECONDS,VaultOptions.MAX_REFRESH_SECONDS,1,false,
+                    ()->options.refreshCooldownSeconds,value->options.refreshCooldownSeconds=value),
+                new Numeric("每日重置时刻","时",0,23,1,false,
+                    ()->options.dailyResetHour,value->options.dailyResetHour=value))),
+            new Section("按键",List.of(new Key("启动或停止","vault")))
+        ));
+    }
+
+    private static List<String> kindLabels() {
+        return java.util.Arrays.stream(VaultOptions.VaultKind.values()).map(kind->kind.label).toList();
+    }
+
+    private static List<String> excludedLabels() {
+        return java.util.Arrays.stream(VaultOptions.ExcludedMode.values()).map(mode->mode.label).toList();
+    }
+
+    private static List<String> scopeLabels() {
+        return java.util.Arrays.stream(VaultOptions.RefreshScope.values()).map(scope->scope.label).toList();
+    }
+
+    private static List<String> modeLabels() {
+        return java.util.Arrays.stream(VaultOptions.RefreshMode.values()).map(mode->mode.label).toList();
+    }
+
+    private static Choice color(String label,Supplier<Integer> get,Consumer<Integer> set) {
+        return new Choice(label,List.of(VaultColors.LABELS),
+            ()->VaultColors.index(get.get()),index->set.accept(VaultColors.rgb(index)));
+    }
+}

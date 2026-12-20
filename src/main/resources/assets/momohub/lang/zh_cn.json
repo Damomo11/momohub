@@ -1,0 +1,16 @@
+{
+  "key.momohub.open": "打开 MomoHub",
+  "momohub.ghast.tip": "快速双击 %s 下乐魂",
+  "momohub.trade.action.traded": "已对%s完成交易(%s/%s)",
+  "momohub.trade.action.no_favorite": "%s没有收藏的交易(%s/%s)",
+  "momohub.trade.mode.trading": "自动交易",
+  "momohub.trade.mode.fishing": "自动捕鱼",
+  "momohub.trade.profession.unknown": "村民",
+  "momohub.trade.debug.sneak_paused": "[自动交易] 下蹲中，%s暂停",
+  "momohub.trade.debug.queued": "[自动交易] 村民加入队列：%s",
+  "momohub.trade.debug.round_started": "[自动交易] 新轮次开始",
+  "momohub.trade.debug.trading": "[自动交易] 交易村民 %s/%s（UUID：%s 距离：%s）",
+  "momohub.trade.debug.traded": "[自动交易] Item Scroller 收藏交易已完成",
+  "momohub.trade.debug.no_favorite": "[自动交易] 这个村民没有 Item Scroller 收藏交易",
+  "momohub.trade.debug.failed": "[自动交易] 调用 Item Scroller 收藏交易失败"
+}

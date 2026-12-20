@@ -1,0 +1,7 @@
+{
+  "required": true,
+  "package": "dev.momohub.mixin",
+  "plugin": "dev.momohub.ShulkerMixinPlugin",
+  "compatibilityLevel": "JAVA_21",
+  "injectors": { "defaultRequire": 1 }
+}

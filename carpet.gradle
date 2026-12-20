@@ -1,0 +1,113 @@
+import groovy.json.JsonOutput
+import groovy.json.JsonSlurper
+import java.security.MessageDigest
+import java.util.zip.ZipEntry
+import java.util.zip.ZipFile
+import java.util.zip.ZipInputStream
+import java.util.zip.ZipOutputStream
+
+def versions = ['26.1', '26.2', '26.3']
+def pathfinderEntry = 'META-INF/jars/nether-pathfinder-1.4.1.jar'
+def pathfinderId = 'dev_babbaj_nether-pathfinder'
+def pathfinderVersion = '1.4.1'
+def vendor = file('vendor/autocarpet-1.1.0-26.1-26.3.jar')
+def unpacked = layout.buildDirectory.dir('carpet/upstream')
+def unpack = tasks.register('unpackAutoCarpet') {
+    inputs.file(vendor)
+    outputs.dir(unpacked)
+    doLast {
+        def digest = MessageDigest.getInstance('SHA-256').digest(vendor.bytes).encodeHex().toString()
+        if (digest != 'b4ff6a700ee0614c2302d79a6d08bf0e69f8a99d38e2ee75aacab632a561ceb7')
+            throw new GradleException('Unexpected AutoCarpet upstream jar')
+        def dir = unpacked.get().asFile
+        dir.mkdirs()
+        new ZipFile(vendor).withCloseable { zip ->
+            versions.each { version ->
+                new File(dir, "${version}.jar").bytes =
+                    zip.getInputStream(zip.getEntry("META-INF/jars/autocarpet-${version}.jar")).withCloseable { it.bytes }
+            }
+        }
+    }
+}
+
+def adapter = tasks.register('compileCarpetAdapter', JavaCompile) {
+    dependsOn unpack, tasks.compileJava
+    source fileTree('src/carpet/java') { include '**/*.java' }
+    classpath = files(tasks.compileJava.destinationDirectory, unpacked.map { it.file('26.2.jar') }, configurations.compileClasspath)
+    destinationDirectory = layout.buildDirectory.dir('carpet/adapter')
+    javaCompiler = javaToolchains.compilerFor { languageVersion = JavaLanguageVersion.of(25) }
+    options.release = 25
+}
+
+def carpetJars = layout.buildDirectory.dir('carpet/resources')
+def packageCarpet = tasks.register('packageAutoCarpet') {
+    dependsOn adapter
+    inputs.dir(unpacked)
+    inputs.dir(adapter.flatMap { it.destinationDirectory })
+    outputs.dir(carpetJars)
+    doLast {
+        def dir = carpetJars.get().dir('META-INF/jars').asFile
+        dir.mkdirs()
+        def write = { ZipOutputStream zip, String name, byte[] bytes ->
+            def entry = new ZipEntry(name)
+            entry.time = 0
+            zip.putNextEntry(entry)
+            zip.write(bytes)
+            zip.closeEntry()
+        }
+        byte[] sharedPathfinder = new ZipFile(unpacked.get().file('26.2.jar').asFile).withCloseable { original ->
+            original.getInputStream(original.getEntry(pathfinderEntry)).withCloseable { it.bytes }
+        }
+        new ZipOutputStream(new File(dir, 'momohub-carpet-pathfinder.jar').newOutputStream()).withCloseable { output ->
+            new ZipInputStream(new ByteArrayInputStream(sharedPathfinder)).withCloseable { input ->
+                for (def entry = input.nextEntry; entry != null; entry = input.nextEntry) {
+                    if (entry.directory) continue
+                    byte[] bytes = input.readAllBytes()
+                    if (entry.name == 'fabric.mod.json') {
+                        def metadata = new JsonSlurper().parse(bytes)
+                        if (metadata.id != pathfinderId || metadata.version != pathfinderVersion)
+                            throw new GradleException('Unexpected shared pathfinder metadata')
+                        metadata.environment = 'client'
+                        // Keep this optional dependency unloaded in instances without AutoCarpet's requirements.
+                        metadata.depends = [java: '>=25', minecraft: '>=26.1 <26.4-', fabricloader: '>=0.19.5',
+                            litematica: '*', malilib: '*']
+                        bytes = JsonOutput.toJson(metadata).getBytes('UTF-8')
+                    }
+                    write(output, entry.name, bytes)
+                }
+            }
+        }
+        versions.each { version ->
+            new ZipFile(unpacked.get().file("${version}.jar").asFile).withCloseable { original ->
+                byte[] pathfinder = original.getInputStream(original.getEntry(pathfinderEntry)).withCloseable { it.bytes }
+                if (!Arrays.equals(pathfinder, sharedPathfinder))
+                    throw new GradleException("AutoCarpet ${version} needs a different pathfinder jar")
+                new ZipOutputStream(new File(dir, "momohub-autocarpet-${version}.jar").newOutputStream()).withCloseable { zip ->
+                    def metadata = new JsonSlurper().parse(original.getInputStream(original.getEntry('fabric.mod.json')))
+                    metadata.remove('entrypoints')
+                    metadata.remove('suggests')
+                    metadata.remove('jars')
+                    metadata.name = 'MomoHub AutoCarpet'
+                    metadata.depends.fabricloader = '>=0.19.5'
+                    metadata.depends[pathfinderId] = pathfinderVersion
+                    metadata.custom = [modmenu: [badges: ['library'], parent: 'momohub']]
+                    write(zip, 'fabric.mod.json', JsonOutput.toJson(metadata).getBytes('UTF-8'))
+                    original.entries().each { entry ->
+                        if (!entry.directory && entry.name != pathfinderEntry
+                            && !entry.name.matches('fabric[.]mod[.]json|com/autocarpet/(AutoCarpet|ConfigManager)[.]class|com/autocarpet/(gui|integration|debug)/.*'))
+                            write(zip, entry.name, original.getInputStream(entry).withCloseable { it.bytes })
+                    }
+                    def classes = adapter.get().destinationDirectory.get().asFile
+                    fileTree(classes).files.sort().each { cls ->
+                        write(zip, classes.toPath().relativize(cls.toPath()).join('/'), cls.bytes)
+                    }
+                }
+            }
+        }
+    }
+}
+
+tasks.processResources {
+    dependsOn packageCarpet
+    from carpetJars
+}

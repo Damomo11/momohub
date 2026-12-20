@@ -1,0 +1,110 @@
+// Compile the Minecraft-facing classes against each platform. UI, preferences
+// and the signed updater remain a single Java 21 implementation in the outer jar.
+def platforms = [
+    legacy: ['1.21.11','0.141.4+1.21.11','17.0.0'],
+    v262: ['26.2','0.161.0+26.2','20.0.3'],
+    v263: ['26.3','0.169.4+26.3','21.0.3']
+]
+subprojects { variant ->
+    def legacyBuild = variant.name == 'legacy'
+    def suffix = variant.name
+    def (game,api,menu)=platforms[suffix]
+    apply plugin: legacyBuild ? 'net.fabricmc.fabric-loom-remap' : 'net.fabricmc.fabric-loom'
+    version = rootProject.version
+    repositories {
+        maven { url = 'https://maven.fabricmc.net/' }
+        maven { url = 'https://maven.terraformersmc.com/releases/' }
+        mavenCentral()
+    }
+    dependencies {
+        minecraft "com.mojang:minecraft:${game}"
+        if (legacyBuild) mappings loom.officialMojangMappings()
+        add(legacyBuild?'modImplementation':'implementation',"net.fabricmc:fabric-loader:${loader_version}")
+        add(legacyBuild?'modImplementation':'implementation',"net.fabricmc.fabric-api:fabric-api:${api}")
+        add(legacyBuild?'modCompileOnly':'compileOnly',"com.terraformersmc:modmenu:${menu}") { transitive = false }
+        compileOnly files(rootProject.sourceSets.main.output.classesDirs)
+    }
+    def sources=tasks.register('platformSources',Sync) {
+        inputs.file(rootProject.file('variants.gradle'))
+        into layout.buildDirectory.dir('generated/platform')
+        from(rootProject.file('src/main/java')) {
+            include '**/MomoHub.java','**/GhastServer.java','**/ModMenuBridge.java','**/HubScreen.java','**/Keys.java'
+            include '**/crossbow/runtime/*.java','**/reply/runtime/*.java'
+            include '**/shulker/*.java','**/mixin/*.java','**/ghast/runtime/*.java','**/trade/runtime/*.java','**/vault/runtime/*.java'
+            filteringCharset='UTF-8'
+            filter { String s ->
+                s=s.replace('package dev.momohub;', "package dev.momohub.${suffix}; import dev.momohub.*;")
+                   .replace('dev.momohub.crossbow.runtime', "dev.momohub.$suffix"+'.crossbow.runtime')
+                   .replace('dev.momohub.reply.runtime', "dev.momohub.$suffix"+'.reply.runtime')
+                   .replace('dev.momohub.shulker.', "dev.momohub.${suffix}.shulker.")
+                   .replace('package dev.momohub.shulker;', "package dev.momohub.${suffix}.shulker;")
+                   .replace('dev.momohub.ghast.runtime.', "dev.momohub.${suffix}.ghast.runtime.")
+                   .replace('package dev.momohub.ghast.runtime;', "package dev.momohub.${suffix}.ghast.runtime;")
+                   .replace('dev.momohub.trade.runtime.', "dev.momohub.${suffix}.trade.runtime.")
+                   .replace('package dev.momohub.trade.runtime;', "package dev.momohub.${suffix}.trade.runtime;")
+                   .replace('dev.momohub.vault.runtime.', "dev.momohub.${suffix}.vault.runtime.")
+                   .replace('package dev.momohub.vault.runtime;', "package dev.momohub.${suffix}.vault.runtime;")
+                   .replace('dev.momohub.mixin.', "dev.momohub.mixin.${suffix}.")
+                   .replace('package dev.momohub.mixin;', "package dev.momohub.mixin.${suffix};")
+                   .replace('import dev.momohub.MomoHub;', "import dev.momohub.${suffix}.MomoHub;")
+                   .replace('package dev.momohub.ui;', "package dev.momohub.${suffix}.ui; import dev.momohub.ui.*;")
+                   .replace('import dev.momohub.ui.HubScreen;', "import dev.momohub.${suffix}.ui.HubScreen;")
+                   .replace('import dev.momohub.Keys;', "import dev.momohub.${suffix}.Keys;")
+                if(legacyBuild) {
+                    // 1.21.11 names: payload registry entry, overlay message and render state package.
+                    s=s.replace('PayloadTypeRegistry.serverboundPlay()','PayloadTypeRegistry.playC2S()')
+                       .replace('player.sendOverlayMessage(text);','player.displayClientMessage(text, true);')
+                       .replace('method = {"tick", "sendChanges"}','method = "tick"')
+                       .replace('net.minecraft.client.renderer.state.level.CameraRenderState',
+                           'net.minecraft.client.renderer.state.CameraRenderState')
+                    // @At(remap=false) contains an explicit third-party method descriptor.
+                    s=s.replace('Lnet/minecraft/world/item/ItemStack;', 'Lnet/minecraft/class_1799;')
+                    // 自动交易 runtime: legacy interaction and container APIs, client messages.
+                    s=s.replace('interaction.interact(player, target, new EntityHitResult(target), InteractionHand.MAIN_HAND);',
+                            'interaction.interact(player, target, InteractionHand.MAIN_HAND);')
+                       .replace('gameMode.handleContainerInput(', 'gameMode.handleInventoryMouseClick(')
+                        .replace('net.minecraft.world.inventory.ContainerInput', 'net.minecraft.world.inventory.ClickType')
+                       .replace('ContainerInput.', 'ClickType.')
+                       .replace('player.sendSystemMessage(message);', 'player.displayClientMessage(message, false);')
+                    s=s.replace('GuiGraphicsExtractor','GuiGraphics').replace('extractRenderState','render')
+                       .replace('extractBackground','renderBackground').replace('extractPanorama','renderPanorama')
+                       .replace('extractBlurredBackground','renderBlurredBackground')
+                       .replace('g.blit(texture.getTextureView(),sampler,','g.blit(ID,')
+                       .replace('g.blit(snow.getTextureView(),sampler,','g.blit(SNOW_ID,')
+                       .replace('new DynamicTexture(label,w,h,true);',
+                           'new DynamicTexture(label,w,h,true) { { sampler=RenderSystem.getSamplerCache().getClampToEdge(FilterMode.LINEAR); } };')
+                    // HappyGhastRenderer still uses extractRenderState in 1.21.11 (the blanket rename above is for Screen).
+                    s=s.replace('"render(Lnet/minecraft/world/entity/animal/happyghast/HappyGhast;',
+                        '"extractRenderState(Lnet/minecraft/world/entity/animal/happyghast/HappyGhast;')
+                    if(s.contains('var sampler=')) return null
+                } else {
+                    s=s.replace('@Mixin(Minecraft.class) // screen owner','@Mixin(net.minecraft.client.gui.Gui.class)')
+                    s=s.replace('client.screen','client.gui.screen()').replace('client.setScreen(','client.gui.setScreen(')
+                       .replace('minecraft.setScreen(','minecraft.gui.setScreen(').replace('client.gui.setOverlayMessage','client.gui.hud.setOverlayMessage')
+                    if(suffix=='v262' || suffix=='v263') s=s.replace('renderer.getMainCamera()','renderer.mainCamera()')
+                }
+                if(suffix=='v263') s=s.replace('com.mojang.blaze3d.textures.FilterMode','com.mojang.renderpearl.api.textures.FilterMode')
+                    .replace('isKeyDown(client.getWindow(),','isKeyDown(')
+                return s
+            }
+        }
+    }
+    sourceSets.main.java.srcDir(sources)
+    compileJava {
+        dependsOn rootProject.tasks.compileJava
+        options.encoding='UTF-8'
+        options.release=legacyBuild?21:25
+    }
+    def artifact=tasks.named(legacyBuild?'remapJar':'jar')
+    rootProject.tasks.jar.configure {
+        dependsOn artifact
+        from({ zipTree(artifact.get().archiveFile.get().asFile) }) {
+            include "dev/momohub/${suffix}/**/*.class", "dev/momohub/mixin/${suffix}/*.class"
+        }
+    }
+    if (rootProject.hasProperty('smoke')) {
+        apply from: rootProject.file('smoke.gradle')
+    }
+}
+
+

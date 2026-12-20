@@ -1,0 +1,6 @@
+Soul Out Plus 0.1.1, supplied by Damomo11. Contributors include K1nse_.
+LGPL-3.0-only. See LGPL-3.0-only.txt and GPL-3.0-only.txt.
+Adapted for MomoHub 0.6.0 on 2026-12-20.
+The upstream settings, hotkeys and standalone menus were replaced with the MomoHub
+bridge. Camera-dependent actions are gated by the session state.
+Modified sources: src/soul, src/main/java/dev/momohub/soul and soul.gradle.

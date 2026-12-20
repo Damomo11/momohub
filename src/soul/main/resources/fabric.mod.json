@@ -1,0 +1,51 @@
+{
+  "schemaVersion": 1,
+  "id": "momohub_camera",
+  "version": "0.1.1",
+  "name": "MomoHub · 灵魂出窍加强",
+  "description": "Free camera (soul out) with remote placement, breaking and interaction through the crosshair. Block orientation follows the soul's view.",
+  "authors": [
+    "Damomo11"
+  ],
+  "contributors": [
+    "K1nse_ (二改参与作者)"
+  ],
+  "contact": {
+    "sources": "https://github.com/Damomo11/momohub"
+  },
+  "license": "LGPL-3.0-only",
+  "icon": "assets/momohub/icon.png",
+  "environment": "client",
+  "entrypoints": {
+    "momohub:soul": [
+      "dev.momohub.camera.config.Configs"
+    ],
+    "client": [
+      "dev.momohub.camera.SoulOutPlus"
+    ]
+  },
+  "mixins": [
+    "momohub_camera.mixins.json"
+  ],
+  "depends": {
+    "fabricloader": ">=0.18.0",
+    "minecraft": ">=26.1 <26.4",
+    "fabric-api": "*",
+    "malilib": ">=0.28",
+    "momohub": "*"
+  },
+  "suggests": {
+    "litematica": "*",
+    "tweakeroo": "*",
+    "modmenu": "*"
+  },
+  "custom": {
+    "momohub:managed": true,
+    "modmenu": {
+      "parent": "momohub",
+      "badges": [
+        "library"
+      ]
+    }
+  }
+}

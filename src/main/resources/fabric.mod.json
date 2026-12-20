@@ -1,0 +1,37 @@
+{
+  "schemaVersion": 1,
+  "id": "momohub",
+  "version": "${version}",
+  "name": "MomoHub",
+  "environment": "*",
+  "authors": ["Damomo1"],
+  "icon": "assets/momohub/icon.png",
+  "contact": { "sources": "https://github.com/${repository}" },
+  "languageAdapters": { "momohub": "dev.momohub.VersionAdapter" },
+  "mixins": [
+    {"config": "momohub.shulker.mixins.json", "environment": "client"},
+    {"config": "momohub.ghast.mixins.json", "environment": "*"},
+    {"config": "momohub.input.mixins.json", "environment": "client"},
+    {"config": "momohub.trade.mixins.json", "environment": "client"}
+  ],
+  "jars": [
+    {"file":"META-INF/jars/momohub-soul.jar"},
+    {"file":"META-INF/jars/momohub-autocarpet-26.1.jar"},
+    {"file":"META-INF/jars/momohub-autocarpet-26.2.jar"},
+    {"file":"META-INF/jars/momohub-autocarpet-26.3.jar"},
+    {"file":"META-INF/jars/momohub-carpet-pathfinder.jar"}
+  ],
+  "custom": { "momohub:target": "${minecraft}" },
+  "entrypoints": {
+    "main": [{"adapter":"momohub","value":"GhastServer"}],
+    "client": [{"adapter":"momohub","value":"MomoHub"}],
+    "modmenu": [{"adapter":"momohub","value":"ModMenuBridge"}]
+  },
+  "depends": {
+    "minecraft": ["1.21.11", ">=26.1 <26.4-"],
+    "fabricloader": ">=0.19.3",
+    "java": ">=21",
+    "fabric-api": "*"
+  },
+  "suggests": { "modmenu": "*", "itemscroller": "*", "inventoryprofilesnext": "*", "tweakeroo": "*" }
+}

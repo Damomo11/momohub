@@ -1,0 +1,16 @@
+{
+  "key.momohub.open": "Open MomoHub",
+  "momohub.ghast.tip": "Double-tap %s to dismount",
+  "momohub.trade.action.traded": "Completed trade with %s (%s/%s)",
+  "momohub.trade.action.no_favorite": "%s has no favorite trades (%s/%s)",
+  "momohub.trade.mode.trading": "Auto trading",
+  "momohub.trade.mode.fishing": "Auto fishing",
+  "momohub.trade.profession.unknown": "Villager",
+  "momohub.trade.debug.sneak_paused": "[AutoTrade] %s paused while sneaking",
+  "momohub.trade.debug.queued": "[AutoTrade] Villager queued: %s",
+  "momohub.trade.debug.round_started": "[AutoTrade] New round started",
+  "momohub.trade.debug.trading": "[AutoTrade] Trading villager %s/%s (UUID: %s Distance: %s)",
+  "momohub.trade.debug.traded": "[AutoTrade] Item Scroller favorite trades completed",
+  "momohub.trade.debug.no_favorite": "[AutoTrade] This villager has no Item Scroller favorite trades",
+  "momohub.trade.debug.failed": "[AutoTrade] Failed to call Item Scroller favorite trades"
+}

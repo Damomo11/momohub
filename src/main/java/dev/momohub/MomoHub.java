@@ -1,0 +1,90 @@
+package dev.momohub;
+
+import dev.momohub.ghast.runtime.FlightClient;
+import dev.momohub.trade.runtime.TradeClient;
+import dev.momohub.vault.runtime.VaultClient;
+import dev.momohub.ui.HubScreen;
+import dev.momohub.ui.Art;
+import dev.momohub.reply.runtime.ReplyClient;
+import dev.momohub.soul.SoulEngine;
+import dev.momohub.crossbow.runtime.AxShulkersArrowRefill;
+import dev.momohub.carpet.CarpetSession;
+import dev.momohub.update.*;
+import net.fabricmc.api.ClientModInitializer;
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
+import net.fabricmc.fabric.api.client.command.v2.*;
+import com.mojang.brigadier.builder.LiteralArgumentBuilder;
+import net.fabricmc.loader.api.FabricLoader;
+import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.network.chat.Component;
+
+public final class MomoHub implements ClientModInitializer {
+    private static volatile Preferences settings;
+    private static Updates updates;
+    private static boolean requested;
+
+    @Override public void onInitializeClient() {
+        Art.preload();
+        FabricLoader loader=FabricLoader.getInstance();
+        settings=Preferences.load(loader.getConfigDir().resolve("momohub.json"));
+        ReplyClient.configure(settings);
+        AxShulkersArrowRefill.configure(settings);
+        String game=loader.getModContainer("minecraft").orElseThrow().getMetadata().getVersion().getFriendlyString();
+        var engines=loader.getEntrypoints("momohub:soul",SoulEngine.class);
+        if(!engines.isEmpty()) {
+            settings.camera=engines.getFirst();
+            settings.camera.configure(settings.soulOptions(),settings::save);
+        } else settings.soulUnavailable=game.startsWith("1.")?"需要 Minecraft 26.1–26.3":
+            loader.isModLoaded("malilib")?"相机模块未加载，请检查版本":"需要对应版本的 MaLiLib";
+        settings.soulOptions().controlScroll=Keys::controlScroll;
+        Keys.configure(settings);
+        FlightClient.configure(settings);
+        TradeClient.configure(settings);
+        VaultClient.configure(settings);
+        var carpet=new CarpetSession(settings,loader);
+        var origin=loader.getModContainer("momohub").orElseThrow().getOrigin();
+        var paths=origin.getKind()==net.fabricmc.loader.api.metadata.ModOrigin.Kind.PATH?origin.getPaths():java.util.List.<java.nio.file.Path>of();
+        updates=new Updates(paths.size()==1?paths.getFirst():null,loader.getGameDir().resolve("mods"));
+        if(settings.automatic) updates.automatic(true,Mirror.of(settings.mirror));
+        ClientCommandRegistrationCallback.EVENT.register((dispatcher,context)->register(dispatcher,()->requested=true));
+        ClientTickEvents.END_CLIENT_TICK.register(client -> {
+            boolean playing=client.screen==null && client.player!=null && client.isWindowActive();
+            var hits=Keys.pressed(client,settings,playing);
+            if(settings.camera!=null) {
+                boolean inWorld=client.level!=null && client.player!=null && client.player.isAlive();
+                settings.soulUnavailable=inWorld ? null : "请先进入世界";
+                if(!inWorld && settings.camera.active()) settings.camera.disconnect();
+                settings.camera.input(Keys.snapping(),hits.contains("soul.home"),hits.contains("soul.walk"));
+            }
+            if(requested || hits.contains("hub")) {
+                requested=false;
+                if(client.player!=null) client.setScreen(screen(null));
+                return;
+            }
+            for(String id:hits) for(Feature f:Feature.ALL) if(f.id().equals(id)) {
+                boolean on=settings.toggle(id);
+                boolean saved=settings.save();
+                String unavailable=settings.unavailable(id);
+                if(settings.feedback || !saved) client.gui.setOverlayMessage(Component.literal(
+                    !saved?"MomoHub · 设置保存失败":unavailable!=null?unavailable:
+                    "MomoHub · "+f.name()+(on?" 已开启":" 已关闭")+(f.preview()?"（预览）":"")),false);
+            }
+            carpet.tick(client.level!=null && client.player!=null && client.gameMode!=null,client.screen!=null);
+        });
+    }
+
+    public static boolean enabled(Feature feature) {
+        return settings!=null && settings.active(feature.id());
+    }
+
+    static <S> void register(com.mojang.brigadier.CommandDispatcher<S> dispatcher,Runnable open) {
+        dispatcher.register(LiteralArgumentBuilder.<S>literal("momohub").executes(ctx->{
+            open.run();
+            return 1;
+        }));
+    }
+
+    public static Screen screen(Screen parent) {
+        return new HubScreen(parent,settings,updates);
+    }
+}

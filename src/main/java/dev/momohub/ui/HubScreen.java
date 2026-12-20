@@ -1,0 +1,253 @@
+package dev.momohub.ui;
+
+import com.mojang.blaze3d.platform.cursor.CursorTypes;
+import com.mojang.blaze3d.systems.RenderSystem;
+import com.mojang.blaze3d.textures.FilterMode;
+import dev.momohub.Preferences;
+import dev.momohub.update.Updates;
+import dev.momohub.Keys;
+import dev.momohub.Chords;
+import java.util.LinkedHashSet;
+import java.util.Map;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.input.*;
+import net.minecraft.client.renderer.texture.DynamicTexture;
+import net.minecraft.network.chat.Component;
+import net.minecraft.resources.Identifier;
+import org.lwjgl.system.MemoryUtil;
+import java.awt.image.BufferedImage;
+import java.awt.image.DataBufferInt;
+import java.nio.IntBuffer;
+import static com.mojang.blaze3d.platform.InputConstants.*;
+
+public final class HubScreen extends Screen {
+    private static final Identifier ID=Identifier.fromNamespaceAndPath("momohub","panel");
+    private static final Identifier SNOW_ID=Identifier.fromNamespaceAndPath("momohub","snowflakes");
+    private final Hub hub;
+    private final Screen parent;
+    private final Preferences prefs;
+    private DynamicTexture texture,snow;
+    private BufferedImage canvas;
+    private final LinkedHashSet<String> chord=new LinkedHashSet<>();
+    private final Chords closing=new Chords();
+    private long opened;
+    private float left,top,scale;
+
+    public HubScreen(Screen parent, Preferences prefs, Updates updates) {
+        super(Component.literal("MomoHub"));
+        this.parent=parent;
+        this.prefs=prefs;
+        hub=new Hub(prefs,updates,this::onClose);
+    }
+
+    public void bind(String id,java.util.function.Function<Screen,Screen> factory) {
+        hub.bind(id,()->minecraft.setScreen(factory.apply(this)));
+    }
+
+    public void bindForm(String id,ConfigForm form) {
+        hub.bindForm(id,form);
+    }
+
+    @Override protected void init() {
+        hub.cancelDrag();
+        if(opened==0) opened=System.nanoTime();
+        layout();
+    }
+
+    private void layout() {
+        double fit=Math.min(width/(double)Hub.CANVAS_W,height/(double)Hub.CANVAS_H);
+        double t=Math.min(1,(System.nanoTime()-opened)/170_000_000.0);
+        scale=(float)(fit*0.965*prefs.scale/100.0*(1-0.055*Math.pow(1-t,3)));
+        left=(width-Hub.CANVAS_W*scale)/2;
+        top=(height-Hub.CANVAS_H*scale)/2;
+    }
+
+    private int x(double mouse) { return (int)Math.floor((mouse-left)/scale)-Hub.PAD; }
+    private int y(double mouse) { return (int)Math.floor((mouse-top)/scale)-Hub.PAD; }
+
+    @Override public void extractBackground(GuiGraphicsExtractor g,int mx,int my,float tick) {
+        if(minecraft.level==null) extractPanorama(g,tick);
+        extractBlurredBackground(g);
+        g.fill(0,0,width,height,0x89101523);
+    }
+
+    @Override public void extractRenderState(GuiGraphicsExtractor g,int mx,int my,float tick) {
+        layout();
+        if(!minecraft.isWindowActive()) {
+            hub.cancelDrag();
+            chord.clear();
+            closing.clear();
+        }
+        hub.move(x(mx),y(my));
+        if(hub.overGrip()) g.requestCursor(CursorTypes.RESIZE_ALL);
+        else if(hub.overInput()) g.requestCursor(CursorTypes.IBEAM);
+        else if(hub.overControl()) g.requestCursor(CursorTypes.POINTING_HAND);
+        // Rasterize at window density, independently of Minecraft's interface scale.
+        double density=Math.clamp(0.965*Math.min(minecraft.getWindow().getWidth()/(double)Hub.CANVAS_W,
+            minecraft.getWindow().getHeight()/(double)Hub.CANVAS_H),1.0,2.0);
+        int w=(int)Math.round(Hub.CANVAS_W*density), h=(int)Math.round(Hub.CANVAS_H*density);
+        boolean resize=canvas==null || canvas.getWidth()!=w || canvas.getHeight()!=h;
+        if(resize) {
+            release();
+            canvas=new BufferedImage(w,h,BufferedImage.TYPE_INT_ARGB);
+            texture=createTexture("MomoHub panel",w,h);
+            minecraft.getTextureManager().register(ID,texture);
+        }
+        if(resize || hub.needsPaint()) {
+            hub.paint(canvas);
+            upload(canvas,texture);
+        }
+        g.pose().pushMatrix();
+        g.pose().translate(left,top).scale(scale);
+        var sampler=RenderSystem.getSamplerCache().getClampToEdge(FilterMode.LINEAR);
+        g.blit(texture.getTextureView(),sampler,0,0,Hub.CANVAS_W,Hub.CANVAS_H,0f,1f,0f,1f);
+        if(hub.caretVisible()) {
+            int cx=Hub.PAD+hub.caretX(),cy=Hub.PAD+hub.caretY();
+            g.fill(cx,cy-11,cx+2,cy+11,0xFF2167BC);
+        }
+        if(hub.snowVisible()) {
+            if(snow==null) {
+                BufferedImage atlas=Snowfall.atlas();
+                snow=createTexture("MomoHub snow",atlas.getWidth(),atlas.getHeight());
+                minecraft.getTextureManager().register(SNOW_ID,snow);
+                upload(atlas,snow);
+            }
+            g.pose().translate(Hub.PAD,Hub.PAD);
+            Snowfall.frame((System.nanoTime()-opened)*1e-9,(x,y,size,layer,level)->{
+                g.pose().pushMatrix();
+                g.pose().translate(x,y);
+                g.blit(snow.getTextureView(),sampler,0,0,size,size,
+                    (float)level/Snowfall.LEVELS,(float)(level+1)/Snowfall.LEVELS,
+                    (float)layer/Snowfall.LAYERS,(float)(layer+1)/Snowfall.LAYERS);
+                g.pose().popMatrix();
+            });
+        }
+        g.pose().popMatrix();
+    }
+
+    private static DynamicTexture createTexture(String label,int w,int h) {
+        return new DynamicTexture(label,w,h,true);
+    }
+
+    private static void upload(BufferedImage image,DynamicTexture target) {
+        int[] argb=((DataBufferInt)image.getRaster().getDataBuffer()).getData();
+        IntBuffer pixels=MemoryUtil.memIntBuffer(target.getPixels().getPointer(),argb.length);
+        for(int i=0;i<argb.length;i++) {
+            int c=argb[i];
+            pixels.put(i,(c&0xFF00FF00)|((c&255)<<16)|((c>>>16)&255));
+        }
+        target.upload();
+    }
+
+    @Override public boolean mouseClicked(MouseButtonEvent e,boolean doubleClick) {
+        chord.clear();
+        closing.clear();
+        return hub.click(x(e.x()),y(e.y()),e.button(),doubleClick,e.hasShiftDown());
+    }
+
+    @Override public boolean mouseDragged(MouseButtonEvent e,double dx,double dy) {
+        return e.button()==0 && hub.drag(x(e.x()),y(e.y()));
+    }
+
+    @Override public boolean mouseReleased(MouseButtonEvent e) {
+        return hub.release(x(e.x()),y(e.y()),e.button());
+    }
+
+    @Override public boolean mouseScrolled(double mx,double my,double horizontal,double vertical) {
+        return hub.scroll(x(mx),y(my),vertical);
+    }
+
+    private Map<String,String> menuKey() {
+        String value=prefs.shortcuts.get("hub");
+        return value==null?Map.of():Map.of("hub",value);
+    }
+
+    @Override public boolean keyReleased(KeyEvent e) {
+        String key=Keys.name(e.key());
+        if(hub.recording()) {
+            if(chord.contains(key)) {
+                hub.capture(Chords.format(chord));
+                chord.clear();
+            }
+            return true;
+        }
+        closing.release(key,menuKey());
+        if(!closing.drain().isEmpty() && !hub.typing()) { onClose(); return true; }
+        return super.keyReleased(e);
+    }
+    @Override public boolean keyPressed(KeyEvent e) {
+        int key=e.key();
+        if(hub.contextOpen()) {
+            if(key==KEY_ESCAPE) hub.escape();
+            else if(key==KEY_RETURN) { hub.tab(-1); hub.enter(); }
+            return true;
+        }
+        if(hub.holding()) {
+            if(key==KEY_ESCAPE) hub.cancelDrag();
+            return true;
+        }
+        if(hub.recording()) {
+            closing.clear();
+            if(key==KEY_ESCAPE) { chord.clear(); hub.escape(); }
+            else if(key==KEY_DELETE || key==KEY_BACKSPACE) { chord.clear(); hub.capture("reset"); }
+            else {
+                String name=Keys.name(key);
+                if(name.isEmpty()) { chord.clear(); hub.capture(""); }
+                else {
+                    if(chord.isEmpty() && !name.startsWith("左") && !name.startsWith("右")) {
+                        if(e.hasControlDown()) chord.add("Ctrl");
+                        if(e.hasAltDown()) chord.add("Alt");
+                        if(e.hasShiftDown()) chord.add("Shift");
+                    }
+                    chord.add(name);
+                    hub.previewKeys(Chords.format(chord));
+                }
+            }
+            return true;
+        }
+        if(!hub.typing() && prefs.shortcuts.containsKey("hub")) {
+            closing.press(Keys.name(key),menuKey());
+            if(!closing.drain().isEmpty()) { onClose(); return true; }
+        } else closing.clear();
+        boolean ctrl=e.hasControlDown(),shift=e.hasShiftDown();
+        if(key==KEY_ESCAPE) hub.escape();
+        else if(key==KEY_TAB) hub.tab(shift?-1:1);
+        else if(key==KEY_RETURN || key==KEY_NUMPADENTER) hub.enter();
+        else if(key==KEY_F && ctrl && !hub.editingText()) hub.search();
+        else if(key==KEY_SLASH && !hub.typing()) hub.search();
+        else if(hub.typing()) {
+            if(key==KEY_BACKSPACE || key==KEY_DELETE) hub.erase(key==KEY_DELETE,ctrl);
+            else if(key==KEY_LEFT || key==KEY_RIGHT) hub.cursor(key==KEY_LEFT?-1:1,shift,ctrl);
+            else if(key==KEY_HOME || key==KEY_END) hub.cursor(key==KEY_HOME?-2:2,shift,false);
+            else if(ctrl && key==KEY_A) hub.selectAll();
+            else if(ctrl && key==KEY_V) hub.type(minecraft.keyboardHandler.getClipboard());
+            else if(ctrl && (key==KEY_C || key==KEY_X) && !hub.copy().isEmpty()) {
+                minecraft.keyboardHandler.setClipboard(hub.copy());
+                if(key==KEY_X) hub.cut();
+            } else if(ctrl && (key==KEY_Z || key==KEY_Y)) hub.undo(key==KEY_Y || shift);
+        }
+        else if(key==KEY_LEFT || key==KEY_RIGHT) hub.arrow(key==KEY_LEFT?-1:1);
+        else if(key==KEY_SPACE) hub.enter();
+        else return super.keyPressed(e);
+        return true;
+    }
+
+    @Override public boolean charTyped(CharacterEvent e) {
+        if(!hub.typing() || !e.isAllowedChatCharacter()) return false;
+        if(e.codepoint()!='/' || hub.editingText()) hub.type(e.codepointAsString());
+        return true;
+    }
+
+    @Override public boolean isPauseScreen() { return parent!=null; }
+    @Override public void onClose() { minecraft.setScreen(parent); }
+    @Override public void removed() { hub.cancelDrag(); release(); }
+    private void release() {
+        if(texture!=null) minecraft.getTextureManager().release(ID);
+        if(snow!=null) minecraft.getTextureManager().release(SNOW_ID);
+        snow=null;
+        texture=null;
+        canvas=null;
+    }
+}
+

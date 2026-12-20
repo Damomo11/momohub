@@ -1,0 +1,36 @@
+// Compile the camera against 26.2. Only overlay implementations ship, never the signature stubs.
+repositories {
+    maven { url = 'https://masa.dy.fi/maven/sakura-ryoko' }
+    maven { url = 'https://masa.dy.fi/maven' }
+}
+def cached = fileTree(new File(gradle.gradleUserHomeDir,'caches/modules-2/files-2.1/fi.dy.masa.malilib/malilib-fabric-26.2/0.29.6')) {
+    include '**/malilib-fabric-26.2-0.29.6.jar'
+}
+configurations { soulLib }
+dependencies {
+    if (gradle.startParameter.offline && !cached.empty) soulLib files(cached)
+    else soulLib('fi.dy.masa.malilib:malilib-fabric-26.2:0.29.6') { transitive=false } }
+def base = files(tasks.compileJava.destinationDirectory, project(':v262').configurations.compileClasspath, configurations.soulLib)
+def compileSoul = { name, cp ->
+    tasks.register("compileSoul$name", JavaCompile) {
+        dependsOn tasks.compileJava
+        source fileTree("src/soul/$name/java") { include '**/*.java' }
+        classpath = cp
+        destinationDirectory = layout.buildDirectory.dir("soul/$name")
+        options.release = 25
+        options.compilerArgs.add('-proc:none')
+    }
+}
+def core = compileSoul('main',base)
+def overlays = ['261','263'].collect { v ->
+    def stub = compileSoul("stubs$v",base)
+    compileSoul("mc$v",files(stub,core,base))
+}
+def soulJar=tasks.register('soulJar',Jar) {
+    archiveFileName='momohub-soul.jar'
+    destinationDirectory=layout.buildDirectory.dir('soul')
+    from core.map { it.destinationDirectory }
+    overlays.each { task -> from task.map { it.destinationDirectory } }
+    from 'src/soul/main/resources'
+}
+processResources { from(soulJar) { into 'META-INF/jars' } }

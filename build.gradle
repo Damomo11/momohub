@@ -1,0 +1,90 @@
+plugins {
+    id 'net.fabricmc.fabric-loom' version '1.18.4'
+}
+
+group = 'dev.momohub'
+version = mod_version
+
+loom.mods {
+    momohub { sourceSet sourceSets.main }
+}
+repositories {
+    maven { url = 'https://maven.fabricmc.net/' }
+    maven { url = 'https://maven.terraformersmc.com/releases/' }
+    mavenCentral()
+}
+
+dependencies {
+    minecraft "com.mojang:minecraft:${minecraft_version}"
+    implementation "net.fabricmc:fabric-loader:${loader_version}"
+    implementation "net.fabricmc.fabric-api:fabric-api:${fabric_version}"
+    compileOnly('com.terraformersmc:modmenu:20.0.3') { transitive = false }
+    testImplementation 'org.junit.jupiter:junit-jupiter:5.10.2'
+    testRuntimeOnly 'org.junit.platform:junit-platform-launcher:1.10.2'
+}
+
+// Headless tests don't launch Minecraft or need Loom's development launcher.
+configurations.testRuntimeClasspath {
+    exclude group: 'net.fabricmc', module: 'dev-launch-injector'
+    exclude group: 'net.fabricmc', module: 'fabric-log4j-util'
+}
+test {
+    useJUnitPlatform()
+    systemProperty 'java.awt.headless', 'true'
+}
+
+java.toolchain.languageVersion = JavaLanguageVersion.of(25)
+tasks.withType(JavaCompile).configureEach { options.encoding = 'UTF-8' }
+compileJava.options.release = 21
+configurations.compileClasspath.attributes.attribute(TargetJvmVersion.TARGET_JVM_VERSION_ATTRIBUTE, 25)
+apply from: 'variants.gradle'
+apply from: 'carpet.gradle'
+apply from: 'soul.gradle'
+
+processResources {
+    exclude 'assets/momohub/dusk.png', 'assets/momohub/snow.png', 'assets/momohub/winter.png'
+    def props = [version: version, minecraft: target_range, repository: github_repository]
+    inputs.properties(props)
+    filesMatching(['fabric.mod.json', 'momohub.properties']) { expand(props) }
+}
+
+jar { archiveFileName = "momohub-${version}-mc${target_range}.jar" }
+
+tasks.register('preview', JavaExec) {
+    dependsOn testClasses
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'dev.momohub.Preview'
+    if (project.hasProperty('video')) args 'video'
+    systemProperty 'java.awt.headless', 'true'
+}
+
+tasks.register('releaseFiles', JavaExec) {
+    dependsOn jar
+    classpath = files()
+    mainClass = file('tools/ReleaseTool.java').absolutePath
+    args tasks.jar.archiveFile.get().asFile.absolutePath, github_repository, target_range, mod_version
+}
+
+// Optional isolated client for verifying the GPU texture, without touching a player's instance.
+if (project.hasProperty('smoke')) {
+    def compat = project.hasProperty('compat')
+    def carpetSmoke = project.hasProperty('carpetSmoke')
+    def clientDir = compat ? 'build/compat-run' : carpetSmoke ? 'build/carpet-smoke' : 'build/smoke'
+    sourceSets {
+        smoke {
+            if (compat) java.setSrcDirs(['src/compat/java'])
+            compileClasspath += sourceSets.main.output + sourceSets.main.compileClasspath
+        }
+    }
+    loom.runs.client.runDir clientDir
+    if (carpetSmoke) loom.runs.client.vmArg '-Dmomohub.carpetSmoke=true'
+    tasks.register('smokeJar', Jar) {
+        from sourceSets.smoke.output
+        destinationDirectory = file(clientDir+'/mods')
+        archiveFileName = 'momohub-smoke.jar'
+    }
+    tasks.named('runClient') {
+        dependsOn 'smokeJar', 'jar'
+        classpath = configurations.runtimeClasspath + files(tasks.jar)
+    }
+}
