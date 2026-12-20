@@ -55,7 +55,7 @@ final class PluginPanel {
         int step=(int)wheel;wheel-=step;
         if(portalId!=null && x>=512 && x<723 && Math.abs(y-323)<23) {
             var o=store.portalOptions(portalId);
-            if(step!=0) store.portalOptions(portalId,new Plugins.PortalOptions(o.enchanted(),Math.clamp(o.range()+step,10,80)));
+            if(step!=0) store.portalOptions(portalId,new Plugins.PortalOptions(o.enchanted(),Math.clamp(o.range()+step,Plugins.PortalOptions.MIN_RANGE,Plugins.PortalOptions.MAX_RANGE)));
         } else if(nav!=null && section<2 && nav.selected!=null && !route && x>=434 && x<565 && Math.abs(y-243)<23) {
             if(step!=0) nav.count(nav.count()+step);
         } else offset=Math.clamp(offset-step,0,maxScroll());
@@ -223,11 +223,11 @@ final class PluginPanel {
         hub.toggleSwitch(p,664,269,options.enchanted(),hot);
         hub.pluginReset(649,269,76,()->store.portalOptions(id,new Plugins.PortalOptions(false,options.range())));
 
-        p.title("范围",79,323,18,INK);
-        var field=new ConfigForm.Numeric("范围","格",10,80,10,false,()->store.portalOptions(id).range(),
+        p.title("挖掘范围",79,323,18,INK);
+        var field=new ConfigForm.Numeric("挖掘范围","格",Plugins.PortalOptions.MIN_RANGE,Plugins.PortalOptions.MAX_RANGE,10,false,()->store.portalOptions(id).range(),
             value->store.portalOptions(id,new Plugins.PortalOptions(store.portalOptions(id).enchanted(),value)));
         hub.field(p,"portalRange",field,field.text(),"格",527,323,184);
-        hub.pluginReset(527,323,184,()->store.portalOptions(id,new Plugins.PortalOptions(options.enchanted(),45)));
+        hub.pluginReset(527,323,184,()->store.portalOptions(id,new Plugins.PortalOptions(options.enchanted(),Plugins.PortalOptions.DEFAULT.range())));
 
         p.title("使用方法",64,388,18,BLUE);
         p.label("① 激活传送门",79,424,18,INK);

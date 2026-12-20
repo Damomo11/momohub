@@ -27,8 +27,9 @@ public final class Plugins implements AutoCloseable {
     }
     public record Installed(String source,Entry entry) {}
     public record PortalOptions(boolean enchanted,int rangeTenths) {
+        public static final int MIN_RANGE=10, MAX_RANGE=640;
         public static final PortalOptions DEFAULT=new PortalOptions(false,45);
-        public int range() { return Math.clamp(rangeTenths,10,80); }
+        public int range() { return Math.clamp(rangeTenths,MIN_RANGE,MAX_RANGE); }
     }
     public record PortalFeature(String id,Atlas.PortalRule rule,PortalOptions options) {}
     static final class State {

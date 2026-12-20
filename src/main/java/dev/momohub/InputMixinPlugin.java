@@ -16,7 +16,7 @@ public final class InputMixinPlugin implements IMixinConfigPlugin {
     }
 
     static List<String> select(String game, boolean client) {
-        return client ? List.of(VersionAdapter.variant(game) + "PortalMouseMixin", VersionAdapter.variant(game) + "PortalMiningMixin", VersionAdapter.variant(game) + "KeyboardMixin",VersionAdapter.variant(game) + "CrossbowMixin", VersionAdapter.variant(game) + "RefillScreenMixin") : List.of();
+        return client ? List.of(VersionAdapter.variant(game) + "PortalMouseMixin", VersionAdapter.variant(game) + "PortalMiningMixin", VersionAdapter.variant(game) + "PortalPredictionAccess", VersionAdapter.variant(game) + "PortalMiningDelayAccess", VersionAdapter.variant(game) + "KeyboardMixin",VersionAdapter.variant(game) + "CrossbowMixin", VersionAdapter.variant(game) + "RefillScreenMixin") : List.of();
     }
 
     @Override public void onLoad(String pkg) {}
