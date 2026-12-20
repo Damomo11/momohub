@@ -29,6 +29,7 @@ public final class MomoHub implements ClientModInitializer {
         settings=Preferences.load(loader.getConfigDir().resolve("momohub.json"));
         settings.plugins=new dev.momohub.plugin.Plugins(loader.getConfigDir().resolve("momohub-plugins"));
         IslandScreen.register(settings.plugins);
+        dev.momohub.plugin.runtime.PortalCleanup.configure(settings.plugins);
         net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientLifecycleEvents.CLIENT_STOPPING.register(c->settings.plugins.close());
         ReplyClient.configure(settings);
         AxShulkersArrowRefill.configure(settings);
@@ -54,6 +55,7 @@ public final class MomoHub implements ClientModInitializer {
             boolean playing=client.screen==null && client.player!=null && client.isWindowActive();
             var hits=Keys.pressed(client,settings,playing);
             IslandScreen.tick(client,settings.plugins,hits.contains("island"));
+            dev.momohub.plugin.runtime.PortalCleanup.tick(client);
             if(settings.camera!=null) {
                 boolean inWorld=client.level!=null && client.player!=null && client.player.isAlive();
                 settings.soulUnavailable=inWorld ? null : "请先进入世界";
@@ -64,6 +66,24 @@ public final class MomoHub implements ClientModInitializer {
                 requested=false;
                 if(client.player!=null) client.setScreen(screen(null));
                 return;
+            }
+            for(String hit:hits) if(hit.startsWith("plugin.")) {
+                String id=hit.substring("plugin.".length());
+                var definition=settings.plugins.definition(id);
+                if(definition==null) continue;
+                if(definition.groups().isEmpty()) {
+                    settings.plugins.bind(id,!settings.plugins.enabled(id));
+                    if(settings.feedback) client.gui.setOverlayMessage(Component.literal(definition.name()+
+                        (settings.plugins.enabled(id)?" 已启用":" 已关闭")),false);
+                } else {
+                    if(!settings.plugins.enabled(id)) settings.plugins.bind(id,true);
+                    if(settings.plugins.enabled(id)) {
+                        var view=(HubScreen)screen(null);
+                        view.openPlugin(id);
+                        client.setScreen(view);
+                        return;
+                    }
+                }
             }
             for(String id:hits) for(Feature f:Feature.ALL) if(f.id().equals(id)) {
                 boolean on=settings.toggle(id);

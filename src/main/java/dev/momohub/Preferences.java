@@ -158,7 +158,7 @@ public final class Preferences {
                 if (saved == null || saved.favorites == null || saved.enabled == null || saved.shortcuts == null)
                     throw new IOException("Invalid settings");
                 saved.shortcuts.entrySet().removeIf(entry->entry.getValue()==null || entry.getValue().isBlank()
-                    || !(ACTIONS.containsKey(entry.getKey()) || "hub".equals(entry.getKey()) || Feature.ALL.stream().anyMatch(f->f.id().equals(entry.getKey()))));
+                    || !(ACTIONS.containsKey(entry.getKey()) || entry.getKey().matches("plugin\\.[a-z][a-z0-9-]{0,47}") || "hub".equals(entry.getKey()) || Feature.ALL.stream().anyMatch(f->f.id().equals(entry.getKey()))));
                 saved.scale=Math.clamp(saved.scale,75,100);
                 saved.size=Math.clamp(saved.size,0,2);
                 value = saved;

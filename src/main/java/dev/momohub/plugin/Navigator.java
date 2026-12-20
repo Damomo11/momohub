@@ -15,7 +15,9 @@ public final class Navigator {
     }
     private final Plugins owner;
     private final Definition definition;
+    public static final String OVERWORLD="minecraft:overworld", NETHER="minecraft:the_nether";
     private final Book book;
+    public final String dimension;
     private volatile int generation;
     private Index cache;
     private Group cached;
@@ -25,12 +27,12 @@ public final class Navigator {
     public String error="";
     public List<Point> results=List.of(),plan=List.of();
 
-    Navigator(Plugins owner,Definition definition,Book book) {
-        this.owner=owner; this.definition=definition; this.book=book;
+    Navigator(Plugins owner,Definition definition,Book book,String dimension) {
+        this.owner=owner; this.definition=definition; this.book=book;this.dimension=dimension;
     }
     public String id() { return definition.id(); }
     public List<Group> groups() {
-        return definition.groups().stream().filter(g->g.dimension().equals(owner.dimension)).toList();
+        return definition.groups().stream().filter(g->g.dimension().equals(dimension)).toList();
     }
     public List<Point> favorites() { return List.copyOf(book.stars.values()); }
     public boolean starred(Point p) { return book.stars.containsKey(p.token()); }
@@ -68,6 +70,21 @@ public final class Navigator {
             }
         });
     }
+    public static String linkedDimension(String dim) {
+        if(OVERWORLD.equals(dim)) return NETHER;
+        if(NETHER.equals(dim)) return OVERWORLD;
+        return null;
+    }
+    public boolean projected() { return !dimension.equals(owner.dimension); }
+    public Point display(Point point) {
+        if(!projected()) return point;
+        int x=NETHER.equals(dimension)?point.x()*8:Math.floorDiv(point.x(),8);
+        int z=NETHER.equals(dimension)?point.z()*8:Math.floorDiv(point.z(),8);
+        return new Point(point.key(),point.name(),x,0,z,0);
+    }
+    public String displayCoords(Point point) {
+        return display(point).coords();
+    }
     public List<Point> stops() { return book.stops; }
     public boolean island() { return book.island; }
     public void island(boolean show) { book.island=show;owner.save(); }
@@ -76,7 +93,10 @@ public final class Navigator {
         priority=null;
         ordering++;
         book.stops=List.copyOf(points);
-        if(!points.isEmpty()) island(true); else owner.save();
+        if(!points.isEmpty()) {
+            owner.follow(this);
+            island(true);
+        } else owner.save();
         if(points!=plan && points.size()>1) reorder();
     }
     public void add(Point p) { addAll(List.of(p)); }
@@ -90,6 +110,7 @@ public final class Navigator {
             return true;
         }
         book.stops=List.copyOf(unique.values());
+        owner.follow(this);
         book.island=true;
         reorder();
         return true;
@@ -120,12 +141,13 @@ public final class Navigator {
         int ticket=++ordering;
         List<Point> snapshot=book.stops;
         Point pinned=priority;
-        double x=owner.x,z=owner.z;
+        double scale=projected()?(NETHER.equals(dimension)?0.125:8):1;
+        double x=owner.x*scale,z=owner.z*scale;
         if(snapshot.size()<=10) book.stops=Atlas.route(snapshot,x,z,pinned);
         else WORK.execute(()->{
             var solved=Atlas.route(snapshot,x,z,pinned);
             owner.complete(()->{
-                if(owner.active==this && ticket==ordering && book.stops==snapshot) {
+                if(owner.sessionCurrent(this) && ticket==ordering && book.stops==snapshot) {
                     book.stops=solved;owner.save();
                 }
             });
@@ -133,6 +155,7 @@ public final class Navigator {
         owner.save();
     }
     void arrive() {
+        if(projected()) return;
         boolean changed=false;
         for(var p:book.stops) if(p.reached(owner.x,owner.z)) { remember(p);changed=true; }
         if(changed) reorder();

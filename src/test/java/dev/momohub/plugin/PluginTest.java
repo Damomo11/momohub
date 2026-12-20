@@ -134,6 +134,93 @@ class PluginTest {
         assertFalse(Files.exists(root.resolve("sample.mhp")));
         assertNull(store.active);
     }
+    @Test void followsRoutesAcrossOverworldAndNetherWithoutCompletingProjectedStops() throws Exception {
+        var store=fixture();
+        var overworld=store.open("sample");
+        var target=at(-801,1600);
+        overworld.track(List.of(target));
+        store.position("test",Navigator.NETHER,-101,200);
+        var projected=store.tracking();
+        assertEquals(WORLD,projected.dimension);
+        assertEquals(-101,projected.display(target).x());
+        assertEquals(200,projected.display(target).z());
+        assertEquals(List.of(target),projected.stops());
+
+        var nether=store.active;
+        var netherTarget=at(-110,250);
+        nether.track(List.of(netherTarget));
+        store.position("test",WORLD,-880,2000);
+        assertEquals(Navigator.NETHER,store.tracking().dimension);
+        assertEquals(-880,store.tracking().display(netherTarget).x());
+        assertEquals(2000,store.tracking().display(netherTarget).z());
+        assertEquals(List.of(netherTarget),store.tracking().stops());
+
+        store.position("test",Navigator.NETHER,-110,250);
+        assertTrue(store.active.stops().isEmpty());
+        store.position("test",WORLD,-801,1600);
+        assertTrue(store.active.stops().isEmpty());
+    }
+
+    @Test void searchAcceptsChineseAndListSupportsMiddleAndScrollbarDrag() throws Exception {
+        var store=fixture();
+        var prefs=new dev.momohub.Preferences();
+        prefs.plugins=store;
+        var hub=new dev.momohub.ui.Hub(prefs,new dev.momohub.update.Updates(null,null),()->{});
+        var frame=new java.awt.image.BufferedImage(dev.momohub.ui.Hub.CANVAS_W,
+            dev.momohub.ui.Hub.CANVAS_H,java.awt.image.BufferedImage.TYPE_INT_ARGB);
+        hub.openPlugin("sample");
+        hub.paint(frame);
+        assertTrue(hub.click(139,242,0));
+        hub.type("结构");
+        hub.enter();
+        var nav=store.active;
+        waitFor(store,()->nav.loading);
+        assertEquals("test:one",nav.selected.key());
+
+        hub.paint(frame);
+        assertTrue(hub.click(200,445,2));
+        assertTrue(hub.drag(200,329,2));
+        assertTrue(hub.release(200,329,2));
+        hub.paint(frame);
+        assertTrue(hub.click(85,301,0));
+        assertTrue(nav.starred(nav.results.get(2)));
+
+        hub.paint(frame);
+        assertTrue(hub.click(748,281,0));
+        assertTrue(hub.drag(748,552,0));
+        assertTrue(hub.release(748,552,0));
+        hub.paint(frame);
+        assertTrue(hub.click(85,301,0));
+        assertTrue(nav.starred(nav.results.get(nav.results.size()-5)));
+    }
+
+    @Test void portalCleanupInstallsDisabledAndSavesPerServerOptions() throws Exception {
+        var store=fixture();
+        var def=new Definition(1,"portal-test","Portal","1.0.0",List.of(),null,new PortalRule("纱幕·阴"));
+        var result=new ByteArrayOutputStream();
+        try(var zip=new ZipOutputStream(result)) {
+            zip.putNextEntry(new ZipEntry("plugin.json"));
+            zip.write(new Gson().toJson(def).getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        }
+        var bytes=result.toByteArray();
+        var entry=new Plugins.Entry(def.id(),def.name(),def.version(),
+            HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(bytes)),bytes.length,"0.2.3");
+        assertTrue(entry.compatible());
+        var future=new Plugins.Entry(entry.id(),entry.name(),entry.version(),entry.sha256(),entry.bytes(),"100.0.0");
+        assertFalse(future.compatible());
+        store.accept(SOURCE,entry,store.unpack(SOURCE,entry,bytes),"test");
+        assertNull(store.portalFeature());
+        store.bind(entry.id(),true);
+        assertEquals("纱幕·阴",store.portalFeature().rule().enchantmentName());
+        store.portalOptions(entry.id(),new Plugins.PortalOptions(true,54));
+        store.position("other",WORLD,0,0);
+        assertNull(store.portalFeature());
+        store.bind(entry.id(),true);
+        assertEquals(Plugins.PortalOptions.DEFAULT,store.portalFeature().options());
+        store.position("test",WORLD,0,0);
+        assertEquals(new Plugins.PortalOptions(true,54),store.portalFeature().options());
+    }
+
     @Test void restart() throws Exception {
         var store=fixture();
         var nav=store.open("sample");

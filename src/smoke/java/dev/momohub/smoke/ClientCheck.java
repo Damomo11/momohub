@@ -91,7 +91,7 @@ public final class ClientCheck implements ClientModInitializer {
                     if(ticks==129) click(screen,753,193);
                     if(ticks==133) click(screen,666,367);
                     if(ticks==138) screen.keyPressed(new KeyEvent(KEY_END,0,0));
-                    if(ticks==150) click(screen,430,112);
+                    if(ticks==150) click(screen,560,112);
                     if(ticks==46 || ticks==75 || ticks==103 || ticks==124 || ticks==141 || ticks==159) {
                         String name=ticks==46?"carpet.png":ticks==75?"soul.png":ticks==103?"chord.png":ticks==124?"multi.png":ticks==141?"inline.png":"plugins.png";
                         Screenshot.grab(new File("."),name,client.getMainRenderTarget(),1,msg->saved++);
@@ -129,6 +129,6 @@ public final class ClientCheck implements ClientModInitializer {
     private MouseButtonEvent mouse(HubScreen screen,int x,int y) {
         double scale=0.965*Math.min((double)screen.width/Hub.CANVAS_W,(double)screen.height/Hub.CANVAS_H);
         return new MouseButtonEvent(screen.width/2.0+(x-Hub.WIDTH/2.0)*scale,
-            screen.height/2.0+(y-Hub.HEIGHT/2.0)*scale,new MouseButtonInfo(0,0));
+            screen.height/2.0+(y-Hub.HEIGHT/2.0)*scale,new MouseButtonInfo(MOUSE_BUTTON_LEFT,0));
     }
 }

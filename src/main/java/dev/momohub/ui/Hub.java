@@ -106,6 +106,11 @@ public final class Hub {
         for(Feature f:Feature.ALL) if(f.hasForm()) bindForm(f.id(),form(f.id(),prefs));
     }
 
+    public void openPlugin(String id) {
+        page=2;
+        plugins.open(id);
+        dirty=true;
+    }
     private static ConfigForm form(String id, Preferences p) {
         return switch(id) {
             case "carpet" -> CarpetForm.create(p.carpetOptions());
@@ -215,6 +220,16 @@ public final class Hub {
         if(searching) input(p,x+14,y,width-28,placeholder);
         else p.label(text.isEmpty()?placeholder:p.fit(text,width-26,17,false),x+14,y,17,text.isEmpty()?MUTED:INK);
     }
+    private Runnable systemInput;
+    public void enableSystemInput(Runnable open) { systemInput=open; }
+    public String inputText() { return line.text(); }
+    void searchSystemInput(Pen p,String text) {
+        if(systemInput!=null) configButton(p,"search",645,224,83,"中文输入",()->{
+            pluginFocus(text,55);
+            systemInput.run();
+        });
+    }
+    int searchWidth() { return systemInput==null?684:579; }
     public boolean pluginInput() { return page==2 && searching; }
     public boolean editingText() {
         return editor instanceof Numeric || editor instanceof TextList || editor instanceof Text || editor instanceof Trial;
@@ -250,7 +265,7 @@ public final class Hub {
         for(int i=0;i<shown.size();i++) if(slot(i).contains(x,y)) return i;
         return -1;
     }
-    public boolean holding() { return press!=null || slider!=null; }
+    public boolean holding() { return press!=null || slider!=null || plugins.holding(); }
     public boolean snowVisible() {
         return context==null && detail==null && editor==null && !choosing && !recording() && !dragging && !saveError;
     }
@@ -259,6 +274,7 @@ public final class Hub {
     }
     private boolean gripHover;
     public void cancelDrag() {
+        plugins.release();
         selecting=false;
         if(slider!=null) { slider=null; save(); dirty=true; }
         if(press==null) return;
@@ -266,6 +282,10 @@ public final class Hub {
         dragging=false;
         hover="";
         dirty=true;
+    }
+    public boolean drag(int x,int y,int button) {
+        if(plugins.holding()) { plugins.drag(y);dirty=true;return true; }
+        return button==0 && drag(x,y);
     }
     public boolean drag(int x,int y) {
         if(selecting && typing()) { point(x,true); return true; }
@@ -298,6 +318,7 @@ public final class Hub {
         damage.add(new java.awt.geom.Area(bounds));
     }
     public boolean release(int x,int y,int button) {
+        if(plugins.release(button)) return true;
         if(selecting && button==0) { selecting=false; return true; }
         if(slider!=null && button==0) {
             setSlider(x);
@@ -354,6 +375,10 @@ public final class Hub {
         doubleClick=twice;
         shiftClick=shift;
         if(holding()) return true;
+        if(page==2 && context==null && !recording() && editor==null && plugins.press(x,y,button)) {
+            dirty=true;
+            return true;
+        }
         Target t=find(x,y);
         if(button!=0 && button!=1) return false;
         if(context!=null) {
@@ -495,9 +520,13 @@ public final class Hub {
 
     private String name(String id) {
         if(Preferences.ACTIONS.containsKey(id)) return Preferences.ACTIONS.get(id);
+        if(id.startsWith("plugin.") && prefs.plugins!=null) {
+            var entry=prefs.plugins.installed().get(id.substring("plugin.".length()));
+            if(entry!=null) return entry.entry().name();
+        }
         return Feature.ALL.stream().filter(f->f.id().equals(id)).map(Feature::name).findFirst().orElse("打开 MomoHub");
     }
-    private void listen(String id) {
+    void listen(String id) {
         recording=id;
         chordPreview="";
         searching=false;
@@ -587,7 +616,7 @@ public final class Hub {
         String[] titles={"功能","设置","插件"};
         Glyph[] icons={GRID,SLIDERS,GLOBE};
         for(int i=0;i<3;i++) {
-            int n=i,x=i==2?389:506+i*117;
+            int n=i,x=i==0?389:i==2?506:623;
             boolean active=target("page"+i,x,85,106,56,()->{page=n;formFeature=null;searching=false;});
             int c=page==i?ACCENT:active?INK:SUB;
             icons[i].at(p,x+22,114,22,c,i==0&&page==i);

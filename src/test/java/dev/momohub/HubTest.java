@@ -183,7 +183,7 @@ class HubTest {
         hub.capture(null);
         assertTrue(hub.recording());
         hub.capture("Ctrl+Alt+M"); paint();
-        click(560,112);
+        click(435,112);
         click(270,269);
         hub.capture("Ctrl+Alt+M"); paint();
         assertTrue(hub.recording());
@@ -208,7 +208,7 @@ class HubTest {
         assertFalse(prefs.feedback);
         click(620,476); click(404,346);
         assertEquals(2,prefs.size);
-        click(560,113);
+        click(435,113);
         click(354,535);
         assertTrue(prefs.enabled.contains("reply"));
     }
@@ -670,7 +670,7 @@ class HubTest {
         click(221,190); click(598,503);
         click(623,307);
         assertEquals(2,prefs.mirror);
-        click(560,114);
+        click(435,114);
         click(312,269);
         assertTrue(prefs.favorites.contains("shulker"));
     }

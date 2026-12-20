@@ -19,6 +19,8 @@ import net.minecraft.resources.Identifier;
 import net.minecraft.world.level.storage.LevelResource;
 import java.awt.image.BufferedImage;
 import static dev.momohub.ui.IslandArt.*;
+import static com.mojang.blaze3d.platform.InputConstants.MOUSE_BUTTON_LEFT;
+import static com.mojang.blaze3d.platform.InputConstants.MOUSE_BUTTON_MIDDLE;
 
 public final class IslandScreen extends Screen {
     private static final Identifier ID=Identifier.fromNamespaceAndPath("momohub","island");
@@ -31,6 +33,9 @@ public final class IslandScreen extends Screen {
     private static long start,closing,lastDraw;
     private static Navigator previous;
     private static Object level;
+    private double dragY;
+    private int dragStart;
+    private boolean dragging;
 
     private IslandScreen() { super(Component.literal("MomoHub")); }
     public static void register(Plugins manager) {
@@ -41,7 +46,7 @@ public final class IslandScreen extends Screen {
         });
         ScreenEvents.AFTER_INIT.register((client,screen,w,h)->{
             if(screen instanceof ChatScreen) ScreenMouseEvents.allowMouseClick(screen).register((view,e)->{
-                if(visible() && e.button()==0 && e.x()>=left && e.x()<=left+WIDTH*scale && e.y()>=5 && e.y()<=5+HEADER*scale) {
+                if(visible() && e.button()==MOUSE_BUTTON_LEFT && e.x()>=left && e.x()<=left+WIDTH*scale && e.y()>=5 && e.y()<=5+HEADER*scale) {
                     client.setScreen(new IslandScreen());
                     return false;
                 }
@@ -50,7 +55,8 @@ public final class IslandScreen extends Screen {
         });
     }
     private static boolean visible() {
-        return plugins.active!=null && plugins.active.island() && !plugins.active.stops().isEmpty();
+        var nav=plugins.tracking();
+        return nav!=null && nav.island() && !nav.stops().isEmpty();
     }
     public static void tick(Minecraft client,Plugins data,boolean open) {
         if(client.player==null || client.level==null) {
@@ -66,8 +72,9 @@ public final class IslandScreen extends Screen {
                 server==null?"":server.ip.toLowerCase(java.util.Locale.ROOT);
         }
         data.position(host,client.level.dimension().identifier().toString(),client.player.getX(),client.player.getZ());
-        if(open && data.active!=null && !data.active.stops().isEmpty()) {
-            data.active.island(true);client.setScreen(new IslandScreen());
+        var nav=data.tracking();
+        if(open && nav!=null && !nav.stops().isEmpty()) {
+            nav.island(true);client.setScreen(new IslandScreen());
         }
         if(!visible() && client.screen instanceof IslandScreen) client.setScreen(null);
         if(!visible() && texture!=null) {
@@ -82,8 +89,8 @@ public final class IslandScreen extends Screen {
     private static void draw(GuiGraphicsExtractor g,Minecraft client,boolean expand) {
         long now=System.nanoTime();
         if(visible()) {
-            var nav=plugins.active;
-            var first=nav.stops().getFirst();
+            var nav=plugins.tracking();
+            var first=nav.display(nav.stops().getFirst());
             int a=Math.round(client.player.getYRot()),d=(int)Math.round(first.distance(plugins.x,plugins.z));
             if(previous!=nav || expanded!=expand || closing!=0) {
                 start=now;previous=nav;expanded=expand;closing=0;version=-1;offset=0;
@@ -100,7 +107,9 @@ public final class IslandScreen extends Screen {
                     texture=HubScreen.createTexture("MomoHub island",WIDTH*2,h*2);
                     client.getTextureManager().register(ID,texture);
                 }
-                IslandArt.draw(canvas,nav.stops(),plugins.x,plugins.z,a,offset,hover,expand,morph);
+                var displayed=nav.projected()?nav.stops().stream().map(nav::display).toList():nav.stops();
+                IslandArt.draw(canvas,displayed,plugins.x,plugins.z,a,offset,hover,expand,morph,
+                    nav.projected()?(Navigator.NETHER.equals(plugins.dimension)?"下界":"主世界"):"");
                 animating=morph<1;
                 HubScreen.upload(canvas,texture);
                 version=plugins.revision;angle=a;dist=d;lastHover=hover;lastOffset=offset;lastDraw=now;
@@ -126,7 +135,7 @@ public final class IslandScreen extends Screen {
         if(x<0 || x>=WIDTH || y<0) return -1;
         if(y<HEADER) return x>399?-3:-2;
         int row=(int)((y-HEADER)/ROW);
-        if(row>=MAX || row+offset>=plugins.active.stops().size()) return -1;
+        if(row>=MAX || row+offset>=plugins.tracking().stops().size()) return -1;
         return row+(x>399?10:0);
     }
     @Override public void extractRenderState(GuiGraphicsExtractor g,int mx,int my,float delta) {
@@ -137,17 +146,33 @@ public final class IslandScreen extends Screen {
     @Override public void extractBackground(GuiGraphicsExtractor g,int mx,int my,float delta) {}
     @Override public boolean isPauseScreen() { return false; }
     @Override public boolean mouseClicked(MouseButtonEvent event,boolean twice) {
-        if(!visible() || event.button()!=0) return false;
+        if(!visible()) return false;
         int hit=hit(event.x(),event.y());
-        var nav=plugins.active;
+        if(event.button()==MOUSE_BUTTON_MIDDLE && hit>=0) {
+            dragging=true;dragY=event.y();dragStart=offset;
+            return true;
+        }
+        if(event.button()!=MOUSE_BUTTON_LEFT) return false;
+        var nav=plugins.tracking();
         if(hit==-3) nav.island(false);
         if(hit<0) onClose();
         else if(hit>=10) nav.skip(nav.stops().get(offset+hit-10));
         else nav.first(nav.stops().get(offset+hit));
         return true;
     }
+    @Override public boolean mouseDragged(MouseButtonEvent event,double dx,double dy) {
+        if(!visible() || !dragging || event.button()!=MOUSE_BUTTON_MIDDLE) return false;
+        int rows=(int)Math.round((dragY-event.y())/(ROW*scale));
+        offset=Math.clamp(dragStart+rows,0,Math.max(0,plugins.tracking().stops().size()-MAX));
+        return true;
+    }
+    @Override public boolean mouseReleased(MouseButtonEvent event) {
+        if(event.button()!=MOUSE_BUTTON_MIDDLE || !dragging) return false;
+        dragging=false;
+        return true;
+    }
     @Override public boolean mouseScrolled(double x,double y,double horizontal,double vertical) {
-        if(visible()) offset=Math.clamp(offset-(int)Math.signum(vertical),0,Math.max(0,plugins.active.stops().size()-MAX));
+        if(visible()) offset=Math.clamp(offset-(int)Math.signum(vertical),0,Math.max(0,plugins.tracking().stops().size()-MAX));
         return true;
     }
 }

@@ -29,12 +29,13 @@ subprojects { variant ->
         into layout.buildDirectory.dir('generated/platform')
         from(rootProject.file('src/main/java')) {
             include '**/IslandScreen.java','**/MomoHub.java','**/GhastServer.java','**/ModMenuBridge.java','**/HubScreen.java','**/Keys.java'
-            include '**/crossbow/runtime/*.java','**/reply/runtime/*.java'
+            include '**/crossbow/runtime/*.java','**/reply/runtime/*.java','**/plugin/runtime/*.java'
             include '**/shulker/*.java','**/mixin/*.java','**/ghast/runtime/*.java','**/trade/runtime/*.java','**/vault/runtime/*.java'
             filteringCharset='UTF-8'
             filter { String s ->
                 s=s.replace('package dev.momohub;', "package dev.momohub.${suffix}; import dev.momohub.*;")
                    .replace('dev.momohub.crossbow.runtime', "dev.momohub.$suffix"+'.crossbow.runtime')
+                   .replace('dev.momohub.plugin.runtime', "dev.momohub.$suffix"+'.plugin.runtime')
                    .replace('dev.momohub.reply.runtime', "dev.momohub.$suffix"+'.reply.runtime')
                    .replace('dev.momohub.shulker.', "dev.momohub.${suffix}.shulker.")
                    .replace('package dev.momohub.shulker;', "package dev.momohub.${suffix}.shulker;")
@@ -51,6 +52,8 @@ subprojects { variant ->
                    .replace('import dev.momohub.ui.HubScreen;', "import dev.momohub.${suffix}.ui.HubScreen;")
                    .replace('import dev.momohub.Keys;', "import dev.momohub.${suffix}.Keys;")
                 if(legacyBuild) {
+                    if(s.contains('// modern-ime')) return null
+                    s=s.replace('// legacy-ime: ', '')
                     // 1.21.11 names: payload registry entry, overlay message and render state package.
                     s=s.replace('PayloadTypeRegistry.serverboundPlay()','PayloadTypeRegistry.playC2S()')
                        .replace('player.sendOverlayMessage(text);','player.displayClientMessage(text, true);')
@@ -85,6 +88,8 @@ subprojects { variant ->
                 }
                 if(suffix=='v263') s=s.replace('com.mojang.blaze3d.textures.FilterMode','com.mojang.renderpearl.api.textures.FilterMode')
                     .replace('isKeyDown(client.getWindow(),','isKeyDown(')
+                    .replace('client.player.swing(InteractionHand.MAIN_HAND);',
+                        'client.player.swing(InteractionHand.MAIN_HAND,client.player.getMainHandItem().getAttackAnimation(),false); client.player.connection.send(net.minecraft.network.protocol.game.ServerboundPunchPacket.INSTANCE);')
                 return s
             }
         }

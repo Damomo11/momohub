@@ -15,7 +15,32 @@ final class PluginPanel {
     private int tab,section,offset,total,rows=5,columns=1,revision=-1;
     private String address="",filter="",confirm="";
     private Navigator nav;
+    private String portalId;
     private double wheel;
+    private int listTop,listGap,dragButton=-1,dragY,dragOffset;
+    private double scrollUnit;
+    boolean holding() { return dragButton>=0; }
+    boolean press(int x,int y,int button) {
+        if(maxScroll()==0 || listGap==0 || y<listTop || y>=listTop+rows*listGap) return false;
+        boolean scrollbar=x>=739 && x<762 && button==0;
+        if(!scrollbar && (button!=2 || x<55 || x>=752)) return false;
+        dragButton=button;
+        dragY=y;
+        if(scrollbar && (y<listTop+offset*scrollUnit || y>=listTop+(offset+rows)*scrollUnit))
+            offset=Math.clamp((int)Math.round((y-listTop)/scrollUnit-rows/2.0),0,maxScroll());
+        dragOffset=offset;
+        return true;
+    }
+    void drag(int y) {
+        double steps=(y-dragY)/(dragButton==0?scrollUnit:-listGap);
+        offset=Math.clamp(dragOffset+(int)Math.round(steps),0,maxScroll());
+    }
+    boolean release(int button) {
+        if(dragButton!=button) return false;
+        release();
+        return true;
+    }
+    void release() { dragButton=-1; }
     private boolean route;
     PluginPanel(Hub hub,Preferences prefs) {
         this.hub=hub;
@@ -24,23 +49,26 @@ final class PluginPanel {
         tab=store.installed().isEmpty()?(store.sources().isEmpty()?2:1):0;
     }
     boolean changed() { return store.revision!=revision; }
-    private void reset() { offset=0;confirm="";wheel=0;store.notice=""; }
+    private void reset() { release();offset=0;confirm="";wheel=0;store.notice=""; }
     void scroll(int x,int y,double amount) {
         wheel+=amount;
         int step=(int)wheel;wheel-=step;
-        if(nav!=null && section<2 && nav.selected!=null && !route && x>=434 && x<565 && Math.abs(y-243)<23) {
+        if(portalId!=null && x>=512 && x<723 && Math.abs(y-323)<23) {
+            var o=store.portalOptions(portalId);
+            if(step!=0) store.portalOptions(portalId,new Plugins.PortalOptions(o.enchanted(),Math.clamp(o.range()+step,10,80)));
+        } else if(nav!=null && section<2 && nav.selected!=null && !route && x>=434 && x<565 && Math.abs(y-243)<23) {
             if(step!=0) nav.count(nav.count()+step);
         } else offset=Math.clamp(offset-step,0,maxScroll());
     }
     private int maxScroll() { return Math.max(0,(total+columns-1)/columns-rows); }
     private void list(Pen p,int size,int count,int cols,int top,int gap) {
-        total=size;rows=count;columns=cols;
+        total=size;rows=count;columns=cols;listTop=top;listGap=gap;
         offset=Math.min(offset,maxScroll());
         if(maxScroll()>0) {
             int height=gap*count;
-            double unit=(double)height/(maxScroll()+count);
-            p.fill(round(746,top,4,height,2),alpha(BLUE,20));
-            p.fill(round(746,top+offset*unit,4,unit*count,2),alpha(BLUE,110));
+            double unit=scrollUnit=(double)height/(maxScroll()+count);
+            p.fill(round(744,top,7,height,3),alpha(BLUE,20));
+            p.fill(round(744,top+offset*unit,7,unit*count,3),alpha(BLUE,110));
         }
     }
     void focus() {
@@ -53,6 +81,11 @@ final class PluginPanel {
         else if(!groups().isEmpty()) select(groups().getFirst());
     }
     boolean back() {
+        if(portalId!=null) {
+            portalId=null;
+            reset();
+            return true;
+        }
         if(nav==null) return false;
         reset();
         if(route) route=false;
@@ -63,7 +96,9 @@ final class PluginPanel {
     void paint(Pen p) {
         revision=store.revision;
         if(nav!=null && nav!=store.active) { nav=null;reset(); }
-        if(nav==null) library(p);else explorer(p);
+        if(portalId!=null && store.definition(portalId)==null) portalId=null;
+        if(portalId!=null) portalSettings(p,portalId);
+        else if(nav==null) library(p);else explorer(p);
     }
     private void button(Pen p,String id,int x,int y,int w,String text,Runnable action) {
         hub.configButton(p,id,x,y-18,w,text,action);
@@ -76,6 +111,24 @@ final class PluginPanel {
     private void card(Pen p,int x,int y,int w,boolean hot) {
         p.fill(round(x,y-25,w,50,14),alpha(0xFFFFFF,hot?242:154));
         if(hot) p.line(round(x,y-25,w,50,14),alpha(BLUE,95),1.2);
+    }
+    void open(String id) {
+        tab=0;
+        var def=store.definition(id);
+        if(def==null) return;
+        if(def.portalCleanup()!=null) {
+            nav=null;
+            portalId=id;
+            reset();
+            return;
+        }
+        if(!store.enabled(id) || def.groups().isEmpty()) return;
+        nav=store.open(id);
+        section=nav.selected!=null && nav.selected.biome()?1:0;
+        filter="";
+        route=false;
+        reset();
+        if(nav.selected!=null) nav.search(nav.selected,false);
     }
     private void library(Pen p) {
         String[] tabs={"已安装","发现","插件源"};
@@ -124,22 +177,24 @@ final class PluginPanel {
             boolean on=store.enabled(id);
             var def=store.definition(id);
             Runnable open=()->{
-                if(!store.enabled(id)) store.bind(id,true);
-                if(store.enabled(id) && !def.groups().isEmpty()) {
-                    nav=store.open(id);section=nav.selected!=null && nav.selected.biome()?1:0;filter="";route=false;reset();
-                    if(nav.selected!=null) nav.search(nav.selected,false);
-                }
+                if(def.portalCleanup()==null && !store.enabled(id)) store.bind(id,true);
+                open(id);
             };
             boolean hot=tab==0 && def!=null && hub.target("open"+i,55,y-25,397,50,open);
             card(p,55,y,684,hot);
             GLOBE.at(p,81,y,23,on?BLUE:SUB);
-            p.title(p.fit(e.name(),264,19,true),109,y,19,hot?BLUE:INK);
+            p.title(p.fit(e.name(),246,19,true),109,y,19,hot?BLUE:INK);
             p.label(e.version(),381,y,16,SUB);
             if(tab==0) {
                 if(def!=null) {
+                    String binding="plugin."+id;
+                    boolean key=hub.target("key"+binding,420,y-22,36,44,()->hub.listen(binding));
+                    KEYBOARD.at(p,438,y,20,key || prefs.shortcuts.containsKey(binding)?BLUE:SUB);
+                    hub.pluginReset(420,y,36,()->prefs.shortcuts.remove(binding));
                     boolean toggle=hub.target("enabled"+i,459,y-23,65,46,()->store.bind(id,!on));
                     hub.toggleSwitch(p,469,y,on,toggle);
                     if(!def.groups().isEmpty()) button(p,"explore"+i,536,y,89,on?"打开":"启用",open);
+                    else if(def.portalCleanup()!=null) button(p,"portal"+i,536,y,89,"配置",open);
                     else p.center("交易目标",580,y,16,SUB);
                 }
                 button(p,"remove"+i,634,y,94,confirm.equals(id)?"确认卸载":"卸载",()->{
@@ -148,11 +203,36 @@ final class PluginPanel {
             } else {
                 p.label(String.format(Locale.ROOT,"%.1f MiB",e.bytes()/1048576.0),465,y,17,SUB);
                 boolean same=installed!=null && installed.entry().sha256().equals(e.sha256());
-                button(p,"download"+i,600,y,126,same?"已安装":installed==null?"安装":"更新",()->{
+                button(p,"download"+i,600,y,126,same?"已安装":!e.compatible()?"需更新本体":installed==null?"安装":"更新",()->{
                     if(same) {tab=0;reset();}else store.install(item.repo(),e);
                 });
             }
         }
+    }
+    private void portalSettings(Pen p,String id) {
+        total=0;
+        BACK.at(p,73,185,23,hub.target("up",52,163,42,45,this::back)?BLUE:SUB);
+        p.title(store.definition(id).name(),110,185,23,INK);
+        p.title("设置",64,235,18,BLUE);
+        var options=store.portalOptions(id);
+        card(p,55,269,684,false);
+        card(p,55,323,684,false);
+        p.title(store.definition(id).portalCleanup().enchantmentName(),79,269,18,INK);
+        boolean hot=hub.target("portalEnchant",649,245,76,48,()->store.portalOptions(id,
+            new Plugins.PortalOptions(!options.enchanted(),options.range())));
+        hub.toggleSwitch(p,664,269,options.enchanted(),hot);
+        hub.pluginReset(649,269,76,()->store.portalOptions(id,new Plugins.PortalOptions(false,options.range())));
+
+        p.title("范围",79,323,18,INK);
+        var field=new ConfigForm.Numeric("范围","格",10,80,10,false,()->store.portalOptions(id).range(),
+            value->store.portalOptions(id,new Plugins.PortalOptions(store.portalOptions(id).enchanted(),value)));
+        hub.field(p,"portalRange",field,field.text(),"格",527,323,184);
+        hub.pluginReset(527,323,184,()->store.portalOptions(id,new Plugins.PortalOptions(options.enchanted(),45)));
+
+        p.title("使用方法",64,388,18,BLUE);
+        p.label("① 激活传送门",79,424,18,INK);
+        p.label("② 保持插件开启，按住中键扫过黑曜石。再次按住可取消",79,466,18,INK);
+        p.label("③ 引爆苦力怕",79,508,18,INK);
     }
     private List<Group> groups() {
         String key=filter.trim().toLowerCase(Locale.ROOT);
@@ -162,7 +242,8 @@ final class PluginPanel {
     private void select(Group g) { reset();route=false;nav.search(g,false); }
     private void explorer(Pen p) {
         BACK.at(p,73,185,23,hub.target("up",52,163,42,45,this::back)?BLUE:SUB);
-        String[] titles={"结构","群系","收藏","追踪 "+nav.stops().size(),"设置"};
+        Navigator tracked=store.tracking();
+        String[] titles={"结构","群系","收藏","追踪 "+tracked.stops().size(),"设置"};
         for(int i=0;i<titles.length;i++) {
             int n=i;
             pill(p,"exploreTab"+i,99+i*93,91,titles[i],section==i,()->{
@@ -178,18 +259,23 @@ final class PluginPanel {
         },688,185,17,BLUE);
         if(section==4) {
             total=0;
-            for(int i=0;i<3;i++) card(p,55,257+61*i,684,false);
+            for(int i=0;i<4;i++) card(p,55,257+61*i,684,false);
+            String binding="plugin."+nav.id();
+            p.title("打开插件",79,440,18,INK);
+            hub.shortcut(p,binding,530,440,181);
+            hub.pluginReset(530,440,181,()->prefs.shortcuts.remove(binding));
             p.title("灵动岛",79,257,18,INK);
-            boolean hot=hub.target("showIsland",649,233,76,48,()->nav.island(!nav.island()));
-            hub.toggleSwitch(p,664,257,nav.island(),hot);
+            boolean hot=hub.target("showIsland",649,233,76,48,()->tracked.island(!tracked.island()));
+            hub.toggleSwitch(p,664,257,tracked.island(),hot);
             p.title("展开灵动岛",79,318,18,INK);
             hub.shortcut(p,"island",530,318,181);
-            hub.pluginReset(649,257,76,()->nav.island(true));
+            hub.pluginReset(649,257,76,()->tracked.island(true));
             hub.pluginReset(530,318,181,()->prefs.shortcuts.remove("island"));
             p.title("已到达与跳过  ·  "+nav.visitedCount(),79,379,18,INK);
             button(p,"again",593,379,118,"重新探索",nav::clearVisited);
         } else if(section<2 && nav.selected==null) {
-            hub.pluginField(p,filter,section==0?"搜索结构名称或 ID":"搜索群系名称或 ID",55,242,684);
+            hub.pluginField(p,filter,section==0?"搜索结构名称或 ID":"搜索群系名称或 ID",55,242,hub.searchWidth());
+            hub.searchSystemInput(p,filter);
             var list=groups();
             list(p,list.size(),5,2,276,58);
             for(int i=offset*2;i<Math.min(offset*2+10,total);i++) {
@@ -205,8 +291,9 @@ final class PluginPanel {
     }
     private void points(Pen p) {
         boolean queue=section==3;
-        var points=queue?nav.stops():section==2?nav.favorites():route?nav.plan:nav.results;
-        String label=queue?"正在追踪":section==2?"收藏地点":nav.selected.name();
+        Navigator tracked=queue?store.tracking():nav;
+        var points=queue?tracked.stops():section==2?nav.favorites():route?nav.plan:nav.results;
+        String label=queue?(tracked.projected()?"正在追踪 · 坐标已换算":"正在追踪"):section==2?"收藏地点":nav.selected.name();
         p.title(p.fit(label,242,21,true),63,243,21,INK);
         if(section<2) {
             if(route && points.isEmpty() && !nav.loading) route=false;
@@ -228,8 +315,8 @@ final class PluginPanel {
                 button(p,"route",570,243,168,"规划路线",()->{reset();route=true;nav.search(nav.selected,true);});
             }
         } else if(queue) {
-            button(p,"hide",469,243,130,nav.island()?"隐藏灵动岛":"显示灵动岛",()->nav.island(!nav.island()));
-            button(p,"stop",609,243,126,"结束追踪",()->nav.track(List.of()));
+            button(p,"hide",469,243,130,tracked.island()?"隐藏灵动岛":"显示灵动岛",()->tracked.island(!tracked.island()));
+            button(p,"stop",609,243,126,"结束追踪",()->tracked.track(List.of()));
         }
         list(p,points.size(),5,1,276,58);
         if(points.isEmpty()) p.center(nav.loading?"正在查找…":!nav.error.isEmpty()?nav.error:
@@ -238,16 +325,16 @@ final class PluginPanel {
             var q=points.get(i);
             int y=301+(i-offset)*58;
             card(p,55,y,684,false);
-            boolean star=hub.target("fav"+i,60,y-22,44,44,()->nav.star(q));
-            STAR.at(p,82,y,20,star||nav.starred(q)?GOLD:SUB,nav.starred(q));
+            boolean star=hub.target("fav"+i,60,y-22,44,44,()->tracked.star(q));
+            STAR.at(p,82,y,20,star||tracked.starred(q)?GOLD:SUB,tracked.starred(q));
             String text=section<2?(route?(i+1)+"  ·  ":"")+q.coords():p.fit(q.name(),135,16,true);
             p.title(text,110,y,section<2?18:16,INK);
-            if(section>=2) p.label(q.coords(),251,y,15,SUB);
-            p.center(Math.round(q.distance(store.x,store.z))+" m",section>=2?471:439,y,16,BLUE);
+            if(section>=2) p.label(tracked.displayCoords(q),251,y,15,SUB);
+            p.center(Math.round(tracked.display(q).distance(store.x,store.z))+" m",section>=2?471:439,y,16,BLUE);
             if(queue) {
                 if(i==0) p.center("下一站",573,y,16,BLUE);
-                else button(p,"first"+i,530,y,86,"优先",()->{nav.first(q);reset();});
-                button(p,"skip"+i,626,y,99,"跳过",()->nav.skip(q));
+                else button(p,"first"+i,530,y,86,"优先",()->{tracked.first(q);reset();});
+                button(p,"skip"+i,626,y,99,"跳过",()->tracked.skip(q));
             } else {
                 boolean added=nav.stops().stream().anyMatch(t->t.token().equals(q.token()));
                 button(p,"add"+i,530,y,86,added?"已加入":nav.stops().size()>=Atlas.MAX_STOPS?"已满":"加入",()->nav.add(q));

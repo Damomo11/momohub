@@ -12,13 +12,32 @@ import java.util.concurrent.*;
 import java.util.function.Consumer;
 
 public final class Plugins implements AutoCloseable {
-    public record Entry(String id,String name,String version,String sha256,int bytes) {}
+    public record Entry(String id,String name,String version,String sha256,int bytes,String minHub) {
+        public Entry(String id,String name,String version,String sha256,int bytes) {
+            this(id,name,version,sha256,bytes,null);
+        }
+        public boolean compatible() {
+            if(minHub==null) return true;
+            int[] installed=versionParts(dev.momohub.BuildInfo.CURRENT.version());
+            return Arrays.compare(installed,versionParts(minHub))>=0;
+        }
+        private static int[] versionParts(String version) {
+            return Arrays.stream(version.split("\\.")).mapToInt(Integer::parseInt).toArray();
+        }
+    }
     public record Installed(String source,Entry entry) {}
+    public record PortalOptions(boolean enchanted,int rangeTenths) {
+        public static final PortalOptions DEFAULT=new PortalOptions(false,45);
+        public int range() { return Math.clamp(rangeTenths,10,80); }
+    }
+    public record PortalFeature(String id,Atlas.PortalRule rule,PortalOptions options) {}
     static final class State {
         Map<String,List<Entry>> sources=new LinkedHashMap<>();
         Map<String,Installed> installed=new LinkedHashMap<>();
         Map<String,Set<String>> bindings=new HashMap<>();
         Map<String,Navigator.Book> books=new HashMap<>();
+        Map<String,String> following=new HashMap<>();
+        Map<String,PortalOptions> portalOptions=new HashMap<>();
     }
     private static final Gson JSON=new Gson();
     private final ExecutorService io=Executors.newSingleThreadExecutor(Thread.ofPlatform().daemon().name("MomoHub plugins").factory());
@@ -84,7 +103,8 @@ public final class Plugins implements AutoCloseable {
             for(String id:definitions.keySet()) if(enabled(id) && !definition(id).groups().isEmpty()) open(id);
         }
         x=px; z=pz;
-        if(active!=null) active.arrive();
+        Navigator tracking=tracking();
+        if(tracking!=null) tracking.arrive();
     }
     public boolean enabled(String id) {
         return !server.isEmpty() && definitions.containsKey(id) && state.bindings.getOrDefault(server,Set.of()).contains(id);
@@ -96,11 +116,27 @@ public final class Plugins implements AutoCloseable {
             var def=definition(id);
             if(def==null) return;
             ids.removeIf(key->definition(key)!=null && def.tradeEntity()!=null && definition(key).tradeEntity()!=null);
+            if(def.portalCleanup()!=null) ids.removeIf(key->definition(key)!=null && definition(key).portalCleanup()!=null);
             ids.add(id);
         } else ids.remove(id);
         if(active!=null && !enabled(active.id())) active=null;
         notice="";
         save();
+    }
+    public PortalOptions portalOptions(String id) {
+        return state.portalOptions.getOrDefault(followKey(id),PortalOptions.DEFAULT);
+    }
+    public void portalOptions(String id,PortalOptions options) {
+        state.portalOptions.put(followKey(id),options);
+        save();
+    }
+    public PortalFeature portalFeature() {
+        for(String id:state.bindings.getOrDefault(server,Set.of())) {
+            var definition=definitions.get(id);
+            if(definition!=null && definition.portalCleanup()!=null)
+                return new PortalFeature(id,definition.portalCleanup(),portalOptions(id));
+        }
+        return null;
     }
     public String tradeEntity() {
         for(String id:state.bindings.getOrDefault(server,Set.of()))
@@ -109,9 +145,29 @@ public final class Plugins implements AutoCloseable {
     }
     public Navigator open(String id) {
         if(!enabled(id)) return null;
-        String key=JSON.toJson(List.of(id,server,dimension));
-        active=sessions.computeIfAbsent(id,k->new Navigator(this,definition(k),state.books.computeIfAbsent(key,t->new Navigator.Book())));
+        active=navigator(id,dimension);
         revision++;
+        return active;
+    }
+    private Navigator navigator(String id,String dim) {
+        String key=JSON.toJson(List.of(id,server,dim));
+        return sessions.computeIfAbsent(key,k->new Navigator(this,definition(id),
+            state.books.computeIfAbsent(key,t->new Navigator.Book()),dim));
+    }
+    private String followKey(String id) { return JSON.toJson(List.of(id,server)); }
+    void follow(Navigator nav) { state.following.put(followKey(nav.id()),nav.dimension); }
+    boolean sessionCurrent(Navigator nav) { return sessions.containsValue(nav); }
+
+    public Navigator tracking() {
+        if(active==null) return null;
+        String id=active.id();
+        String otherDim=Navigator.linkedDimension(dimension);
+        if(otherDim==null) return active;
+        var otherKey=JSON.toJson(List.of(id,server,otherDim));
+        var otherBook=state.books.get(otherKey);
+        if(otherBook==null || otherBook.stops.isEmpty()) return active;
+        if(active.stops().isEmpty() || otherDim.equals(state.following.get(followKey(id))))
+            return navigator(id,otherDim);
         return active;
     }
     public static String source(String value) {
@@ -122,7 +178,8 @@ public final class Plugins implements AutoCloseable {
     private static void validate(Entry e) {
         if(!e.id.matches("[a-z][a-z0-9-]{0,47}") || !e.sha256.matches("[0-9a-f]{64}") ||
             e.bytes<=0 || e.bytes>48*1024*1024 || e.name.isBlank() || e.name.length()>48 ||
-            !e.version.matches("[0-9.]{1,24}")) throw new IllegalArgumentException();
+            !e.version.matches("[0-9.]{1,24}") ||
+            e.minHub()!=null && !e.minHub().matches("[0-9]{1,8}(\\.[0-9]{1,8}){2}")) throw new IllegalArgumentException();
     }
     private <T> void background(Callable<T> fetch,Consumer<T> accept,String error) {
         if(busy) return;
@@ -180,6 +237,11 @@ public final class Plugins implements AutoCloseable {
     }
     public void install(String repo,Entry e) {
         if(!state.sources.getOrDefault(repo,List.of()).contains(e)) return;
+        if(!e.compatible()) {
+            notice="需先更新 MomoHub 至 "+e.minHub();
+            revision++;
+            return;
+        }
         if(state.installed.containsKey(e.id) && !state.installed.get(e.id).source.equals(repo)) {
             notice="其他源有同名插件，请先卸载";return;
         }
@@ -202,10 +264,10 @@ public final class Plugins implements AutoCloseable {
     }
     void accept(String repo,Entry e,Atlas.Definition d,String host) {
         if(active!=null && active.id().equals(e.id)) active=null;
-        sessions.remove(e.id);
+        sessions.values().removeIf(nav->nav.id().equals(e.id));
         definitions.put(e.id,d);
         state.installed.put(e.id,new Installed(repo,e));
-        if(!host.isEmpty() && server.equals(host)) bind(e.id,true);
+        if(d.portalCleanup()==null && !host.isEmpty() && server.equals(host)) bind(e.id,true);
         notice="已安装 "+e.name;
         save();
     }
@@ -213,7 +275,7 @@ public final class Plugins implements AutoCloseable {
         if(!id.matches("[a-z][a-z0-9-]{0,47}")) return;
         if(busy || !state.installed.containsKey(id)) return;
         background(()->Files.deleteIfExists(path(id)),deleted->{
-            definitions.remove(id);sessions.remove(id);
+            definitions.remove(id);sessions.values().removeIf(nav->nav.id().equals(id));
             state.installed.remove(id);
             state.bindings.values().forEach(ids->ids.remove(id));
             if(active!=null && active.id().equals(id)) active=null;

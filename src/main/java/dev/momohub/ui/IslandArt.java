@@ -15,6 +15,10 @@ public final class IslandArt {
         draw(frame,stops,x,z,yaw,offset,hover,expanded,1.0);
     }
     public static void draw(BufferedImage frame,List<Point> stops,double x,double z,double yaw,int offset,int hover,boolean expanded,double progress) {
+        draw(frame,stops,x,z,yaw,offset,hover,expanded,progress,"");
+    }
+    public static void draw(BufferedImage frame,List<Point> stops,double x,double z,double yaw,int offset,int hover,
+                            boolean expanded,double progress,String projection) {
         Pen p=new Pen(frame);
         Graphics2D g=p.g;
         g.setComposite(AlphaComposite.Clear);g.fillRect(0,0,frame.getWidth(),frame.getHeight());
@@ -48,7 +52,8 @@ public final class IslandArt {
         p.fill(poly(34,17,45,43,34,38,23,43),0xFFFFFF);
         g.setTransform(transform);
         p.title(p.fit(current.name(),163,20,true),66,31,20,INK);
-        p.center(Math.round(current.distance(x,z))+" m",288,31,20,BLUE);
+        p.center(Math.round(current.distance(x,z))+" m",288,projection.isEmpty()?31:24,20,BLUE);
+        if(!projection.isEmpty()) p.center(projection+"换算",288,46,12,SOFT);
         if(expanded) {
             DOWN.at(p,376,32,21,hover==-2?BLUE:INK);
             X.at(p,421,32,21,hover==-3?BLUE:INK);

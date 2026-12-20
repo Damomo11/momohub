@@ -39,7 +39,7 @@ public final class Preview {
         HUB.paint(canvas);
         click(210,190);
         render("updates");
-        click(560,112);
+        click(435,112);
         click(133,527);
         render("detail");
         HUB.escape();

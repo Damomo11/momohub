@@ -31,6 +31,8 @@ public final class HubScreen extends Screen {
     private BufferedImage canvas;
     private final LinkedHashSet<String> chord=new LinkedHashSet<>();
     private final Chords closing=new Chords();
+    private boolean imeFocused;
+    private net.minecraft.client.gui.components.IMEPreeditOverlay preedit; // modern-ime
     private long opened;
     private float left,top,scale;
 
@@ -39,7 +41,10 @@ public final class HubScreen extends Screen {
         this.parent=parent;
         this.prefs=prefs;
         hub=new Hub(prefs,updates,this::onClose);
+        // legacy-ime: hub.enableSystemInput(this::systemInput);
     }
+
+    public void openPlugin(String id) { hub.openPlugin(id); }
 
     public void bind(String id,java.util.function.Function<Screen,Screen> factory) {
         hub.bind(id,()->minecraft.setScreen(factory.apply(this)));
@@ -79,6 +84,7 @@ public final class HubScreen extends Screen {
             chord.clear();
             closing.clear();
         }
+        updateIme();
         hub.move(x(mx),y(my));
         if(hub.overGrip()) g.requestCursor(CursorTypes.RESIZE_ALL);
         else if(hub.overInput()) g.requestCursor(CursorTypes.IBEAM);
@@ -124,6 +130,10 @@ public final class HubScreen extends Screen {
             });
         }
         g.pose().popMatrix();
+        if(preedit!=null && hub.typing()) { // modern-ime
+            preedit.updateInputPosition((int)(left+(Hub.PAD+hub.caretX())*scale),(int)(top+(Hub.PAD+hub.caretY())*scale)); // modern-ime
+            g.setPreeditOverlay(preedit); // modern-ime
+        } // modern-ime
     }
 
     public static DynamicTexture createTexture(String label,int w,int h) {
@@ -140,18 +150,29 @@ public final class HubScreen extends Screen {
         target.upload();
     }
 
+    private static int button(MouseButtonEvent event) {
+        return switch(event.button()) {
+            case MOUSE_BUTTON_LEFT -> 0;
+            case MOUSE_BUTTON_RIGHT -> 1;
+            case MOUSE_BUTTON_MIDDLE -> 2;
+            default -> -1;
+        };
+    }
+
     @Override public boolean mouseClicked(MouseButtonEvent e,boolean doubleClick) {
         chord.clear();
         closing.clear();
-        return hub.click(x(e.x()),y(e.y()),e.button(),doubleClick,e.hasShiftDown());
+        boolean handled=hub.click(x(e.x()),y(e.y()),button(e),doubleClick,e.hasShiftDown());
+        updateIme();
+        return handled;
     }
 
     @Override public boolean mouseDragged(MouseButtonEvent e,double dx,double dy) {
-        return e.button()==0 && hub.drag(x(e.x()),y(e.y()));
+        return hub.drag(x(e.x()),y(e.y()),button(e));
     }
 
     @Override public boolean mouseReleased(MouseButtonEvent e) {
-        return hub.release(x(e.x()),y(e.y()),e.button());
+        return hub.release(x(e.x()),y(e.y()),button(e));
     }
 
     @Override public boolean mouseScrolled(double mx,double my,double horizontal,double vertical) {
@@ -233,15 +254,59 @@ public final class HubScreen extends Screen {
         return true;
     }
 
+    private void updateIme() {
+        boolean focused=hub.typing() && minecraft.isWindowActive();
+        if(imeFocused==focused) return;
+        imeFocused=focused;
+        minecraft.onTextInputFocusChange(this,focused); // modern-ime
+    }
+
+    @Override public boolean preeditUpdated(PreeditEvent event) { // modern-ime
+        preedit=event==null || event.fullText().isEmpty()?null: // modern-ime
+            new net.minecraft.client.gui.components.IMEPreeditOverlay(event,font,width-16); // modern-ime
+        return hub.typing(); // modern-ime
+    } // modern-ime
+
+    private void systemInput() {
+        if(java.awt.GraphicsEnvironment.isHeadless()) return;
+        String initial=hub.inputText();
+        javax.swing.SwingUtilities.invokeLater(()->{
+            var field=new javax.swing.JTextField(initial,24);
+            field.enableInputMethods(true);
+            var pane=new javax.swing.JOptionPane(field,javax.swing.JOptionPane.PLAIN_MESSAGE,
+                javax.swing.JOptionPane.OK_CANCEL_OPTION);
+            var dialog=pane.createDialog("搜索结构或群系");
+            dialog.setAlwaysOnTop(true);
+            field.addActionListener(event->pane.setValue(javax.swing.JOptionPane.OK_OPTION));
+            javax.swing.SwingUtilities.invokeLater(field::requestFocusInWindow);
+            dialog.setVisible(true);
+            dialog.dispose();
+            if(Integer.valueOf(javax.swing.JOptionPane.OK_OPTION).equals(pane.getValue()))
+                minecraft.execute(()->{
+                    if(hub.pluginInput()) {
+                        hub.selectAll();
+                        if(field.getText().isEmpty()) hub.erase(false,false);
+                        else hub.type(field.getText());
+                    }
+                });
+        });
+    }
+
     @Override public boolean charTyped(CharacterEvent e) {
         if(!hub.typing() || !e.isAllowedChatCharacter()) return false;
         if(e.codepoint()!='/' || hub.editingText() || hub.pluginInput()) hub.type(e.codepointAsString());
+        preedit=null; // modern-ime
         return true;
     }
 
     @Override public boolean isPauseScreen() { return parent!=null; }
     @Override public void onClose() { minecraft.setScreen(parent); }
-    @Override public void removed() { hub.cancelDrag(); release(); }
+    @Override public void removed() {
+        if(imeFocused) minecraft.onTextInputFocusChange(this,false); // modern-ime
+        imeFocused=false;
+        hub.cancelDrag();
+        release();
+    }
     private void release() {
         if(texture!=null) minecraft.getTextureManager().release(ID);
         if(snow!=null) minecraft.getTextureManager().release(SNOW_ID);
