@@ -29,13 +29,12 @@ subprojects { variant ->
         into layout.buildDirectory.dir('generated/platform')
         from(rootProject.file('src/main/java')) {
             include '**/IslandScreen.java','**/MomoHub.java','**/GhastServer.java','**/ModMenuBridge.java','**/HubScreen.java','**/Keys.java'
-            include '**/crossbow/runtime/*.java','**/reply/runtime/*.java','**/plugin/runtime/*.java'
+            include '**/crossbow/runtime/*.java','**/reply/runtime/*.java'
             include '**/shulker/*.java','**/mixin/*.java','**/ghast/runtime/*.java','**/trade/runtime/*.java','**/vault/runtime/*.java'
             filteringCharset='UTF-8'
             filter { String s ->
                 s=s.replace('package dev.momohub;', "package dev.momohub.${suffix}; import dev.momohub.*;")
                    .replace('dev.momohub.crossbow.runtime', "dev.momohub.$suffix"+'.crossbow.runtime')
-                   .replace('dev.momohub.plugin.runtime', "dev.momohub.$suffix"+'.plugin.runtime')
                    .replace('dev.momohub.reply.runtime', "dev.momohub.$suffix"+'.reply.runtime')
                    .replace('dev.momohub.shulker.', "dev.momohub.${suffix}.shulker.")
                    .replace('package dev.momohub.shulker;', "package dev.momohub.${suffix}.shulker;")
@@ -88,8 +87,6 @@ subprojects { variant ->
                 }
                 if(suffix=='v263') s=s.replace('com.mojang.blaze3d.textures.FilterMode','com.mojang.renderpearl.api.textures.FilterMode')
                     .replace('isKeyDown(client.getWindow(),','isKeyDown(')
-                    .replace('client.player.swing(InteractionHand.MAIN_HAND);',
-                        'client.player.swing(InteractionHand.MAIN_HAND,client.player.getMainHandItem().getAttackAnimation(),false); client.player.connection.send(net.minecraft.network.protocol.game.ServerboundPunchPacket.INSTANCE);')
                 return s
             }
         }

@@ -10,32 +10,52 @@ import static java.nio.file.StandardCopyOption.*;
 
 /** Runs from its own class file, so the game jar can be replaced on Windows after the JVM exits. */
 public final class Installer {
-    static void schedule(Path installed, Path mods, byte[] data, String sha) throws IOException {
+    public static void schedule(Path installed, Path mods, byte[] data, String sha) throws IOException {
+        Path work=prepare(installed,mods);
+        Path pending=Files.createTempFile(work,"release-",".pending");
+        Files.write(pending,data);
+        launch(work,installed,pending.toAbsolutePath().toString(),sha);
+    }
+
+    public static void scheduleRemoval(Path installed,Path mods) throws IOException {
+        launch(prepare(installed,mods),installed,"","");
+    }
+
+    private static Path prepare(Path installed,Path mods) throws IOException {
         if (installed == null || !Files.isRegularFile(installed,LinkOption.NOFOLLOW_LINKS)
             || !installed.getFileName().toString().endsWith(".jar") || !Files.isSameFile(installed.getParent(),mods))
-            throw new IOException("Expected a standalone MomoHub jar in mods");
-        Path work=Files.createDirectories(mods.resolve(".momohub"));
+            throw new IOException("Expected a standalone jar in mods");
+        Path work=mods.resolve(".momohub");
+        if(installed.getFileName().toString().startsWith("momohub_plugin_"))
+            work=work.resolve(installed.getFileName().toString());
+        Files.createDirectories(work);
         Path helper=work.resolve(Installer.class.getName().replace('.','/')+".class");
         Files.createDirectories(helper.getParent());
         try (var stream=Installer.class.getResourceAsStream("Installer.class")) {
             Files.copy(stream,helper,REPLACE_EXISTING);
         }
-        Path pending=Files.createTempFile(work,"release-",".pending");
-        Files.write(pending,data);
+        return work;
+    }
+
+    private static void launch(Path work,Path installed,String pending,String sha) throws IOException {
         String java=System.getProperty("os.name").startsWith("Windows")?"javaw.exe":"java";
         var args=List.of(Path.of(System.getProperty("java.home"),"bin",java).toString(),
             "-cp",work.toAbsolutePath().toString(),Installer.class.getName(),
             Long.toString(ProcessHandle.current().pid()),installed.toAbsolutePath().toString(),
-            pending.toAbsolutePath().toString(),sha,digest(installed));
+            pending,sha,digest(installed));
         new ProcessBuilder(args).redirectErrorStream(true).redirectOutput(work.resolve("install.log").toFile()).start();
     }
 
     public static void main(String[] args) throws Exception {
         ProcessHandle.of(Long.parseLong(args[0])).ifPresent(p -> p.onExit().join());
-        Path installed=Path.of(args[1]), pending=Path.of(args[2]);
+        Path installed=Path.of(args[1]);
         for(int i=0;i<20;i++) {
             try {
-                replace(installed,pending,args[3],args[4]);
+                if(args[2].isEmpty()) {
+                    if(!Files.isRegularFile(installed,LinkOption.NOFOLLOW_LINKS) || !digest(installed).equals(args[4]))
+                        throw new IOException("Installed file changed after staging");
+                    Files.delete(installed);
+                } else replace(installed,Path.of(args[2]),args[3],args[4]);
                 return;
             } catch (AccessDeniedException busy) {
                 Thread.sleep(500);

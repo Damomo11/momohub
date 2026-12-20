@@ -18,6 +18,36 @@ class PluginTest {
     private static final String WORLD="minecraft:overworld";
     private static final String SOURCE="test/atlas";
     private static Point at(int x,int z) { return new Point("test:one","结构",x,70,z,-1); }
+    @Test void identifiesNewerAndRebuiltPackagesWithoutDowngrading() {
+        var installed=new Plugins.Entry("sample","Sample","1.2.0","old",1);
+        assertTrue(new Plugins.Entry("sample","Sample","1.10.0","new",1).canUpdate(installed));
+        assertTrue(new Plugins.Entry("sample","Sample","1.2.0","new",1).canUpdate(installed));
+        assertFalse(new Plugins.Entry("sample","Sample","1.1.9","new",1).canUpdate(installed));
+        assertFalse(new Plugins.Entry("sample","Sample","1.2.0","old",1).canUpdate(installed));
+    }
+
+    @Test void fabricAddOnRequiresRestartBeforeItsBindingCanRun() throws Exception {
+        var store=running=new Plugins(root);
+        store.position("test",WORLD,0,0);
+        var bytes=new ByteArrayOutputStream();
+        try(var zip=new ZipOutputStream(bytes)) {
+            zip.putNextEntry(new ZipEntry("fabric.mod.json"));
+            zip.write("""
+                {"id":"momohub_plugin_native_fixture","environment":"client","version":"1.0.0"}
+                """.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        }
+        byte[] jar=bytes.toByteArray();
+        var entry=new Plugins.Entry("native-fixture","Fixture","1.0.0",
+            HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(jar)),jar.length,"0.2.5","fabric");
+        store.accept(SOURCE,entry,store.unpack(SOURCE,entry,jar),"test");
+        assertArrayEquals(jar,Files.readAllBytes(root.resolve("mods/momohub_plugin_native_fixture.jar")));
+        assertTrue(store.restartRequired(entry.id()));
+        store.bind(entry.id(),true);
+        assertFalse(store.enabled(entry.id()));
+        PluginExtension.register(entry.id(),new PluginExtension("1.0.0",List.of(),List.of()));
+        assertFalse(store.restartRequired(entry.id()));
+        assertTrue(store.enabled(entry.id()));
+    }
     private static double length(List<Point> stops,double x,double z) {
         double d=0;
         for(var p:stops) { d+=p.distance(x,z);x=p.x();z=p.z(); }
@@ -192,33 +222,6 @@ class PluginTest {
         hub.paint(frame);
         assertTrue(hub.click(85,301,0));
         assertTrue(nav.starred(nav.results.get(nav.results.size()-5)));
-    }
-
-    @Test void portalCleanupInstallsDisabledAndSavesPerServerOptions() throws Exception {
-        var store=fixture();
-        var def=new Definition(1,"portal-test","Portal","1.0.0",List.of(),null,new PortalRule("纱幕·阴"));
-        var result=new ByteArrayOutputStream();
-        try(var zip=new ZipOutputStream(result)) {
-            zip.putNextEntry(new ZipEntry("plugin.json"));
-            zip.write(new Gson().toJson(def).getBytes(java.nio.charset.StandardCharsets.UTF_8));
-        }
-        var bytes=result.toByteArray();
-        var entry=new Plugins.Entry(def.id(),def.name(),def.version(),
-            HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(bytes)),bytes.length,"0.2.3");
-        assertTrue(entry.compatible());
-        var future=new Plugins.Entry(entry.id(),entry.name(),entry.version(),entry.sha256(),entry.bytes(),"100.0.0");
-        assertFalse(future.compatible());
-        store.accept(SOURCE,entry,store.unpack(SOURCE,entry,bytes),"test");
-        assertNull(store.portalFeature());
-        store.bind(entry.id(),true);
-        assertEquals("纱幕·阴",store.portalFeature().rule().enchantmentName());
-        store.portalOptions(entry.id(),new Plugins.PortalOptions(true,54));
-        store.position("other",WORLD,0,0);
-        assertNull(store.portalFeature());
-        store.bind(entry.id(),true);
-        assertEquals(Plugins.PortalOptions.DEFAULT,store.portalFeature().options());
-        store.position("test",WORLD,0,0);
-        assertEquals(new Plugins.PortalOptions(true,54),store.portalFeature().options());
     }
 
     @Test void restart() throws Exception {

@@ -15,7 +15,7 @@ final class PluginPanel {
     private int tab,section,offset,total,rows=5,columns=1,revision=-1;
     private String address="",filter="",confirm="";
     private Navigator nav;
-    private String portalId;
+    private String extensionId;
     private double wheel;
     private int listTop,listGap,dragButton=-1,dragY,dragOffset;
     private double scrollUnit;
@@ -53,9 +53,16 @@ final class PluginPanel {
     void scroll(int x,int y,double amount) {
         wheel+=amount;
         int step=(int)wheel;wheel-=step;
-        if(portalId!=null && x>=512 && x<723 && Math.abs(y-323)<23) {
-            var o=store.portalOptions(portalId);
-            if(step!=0) store.portalOptions(portalId,new Plugins.PortalOptions(o.enchanted(),Math.clamp(o.range()+step,Plugins.PortalOptions.MIN_RANGE,Plugins.PortalOptions.MAX_RANGE)));
+        if(extensionId!=null && x>=512 && x<723) {
+            var extension=store.extension(extensionId);
+            int row=Math.floorDiv(y-245,54);
+            if(extension!=null && step!=0 && row>=0 && row<extension.settings().size()) {
+                var setting=extension.settings().get(row);
+                if(!setting.toggle()) {
+                    int value=store.option(extensionId,setting.key(),setting.defaultValue());
+                    store.setOption(extensionId,setting.key(),Math.clamp(value+step,setting.min(),setting.max()));
+                }
+            }
         } else if(nav!=null && section<2 && nav.selected!=null && !route && x>=434 && x<565 && Math.abs(y-243)<23) {
             if(step!=0) nav.count(nav.count()+step);
         } else offset=Math.clamp(offset-step,0,maxScroll());
@@ -81,8 +88,8 @@ final class PluginPanel {
         else if(!groups().isEmpty()) select(groups().getFirst());
     }
     boolean back() {
-        if(portalId!=null) {
-            portalId=null;
+        if(extensionId!=null) {
+            extensionId=null;
             reset();
             return true;
         }
@@ -96,8 +103,8 @@ final class PluginPanel {
     void paint(Pen p) {
         revision=store.revision;
         if(nav!=null && nav!=store.active) { nav=null;reset(); }
-        if(portalId!=null && store.definition(portalId)==null) portalId=null;
-        if(portalId!=null) portalSettings(p,portalId);
+        if(extensionId!=null && store.extension(extensionId)==null) extensionId=null;
+        if(extensionId!=null) extensionSettings(p,extensionId);
         else if(nav==null) library(p);else explorer(p);
     }
     private void button(Pen p,String id,int x,int y,int w,String text,Runnable action) {
@@ -116,9 +123,9 @@ final class PluginPanel {
         tab=0;
         var def=store.definition(id);
         if(def==null) return;
-        if(def.portalCleanup()!=null) {
+        if(store.extension(id)!=null) {
             nav=null;
-            portalId=id;
+            extensionId=id;
             reset();
             return;
         }
@@ -131,12 +138,13 @@ final class PluginPanel {
         if(nav.selected!=null) nav.search(nav.selected,false);
     }
     private void library(Pen p) {
-        String[] tabs={"已安装","发现","插件源"};
+        int updates=store.updateCount();
+        String[] tabs={updates==0?"已安装":"已安装 "+updates,"发现","插件源"};
         for(int i=0;i<3;i++) {
             int n=i;
             pill(p,"library"+i,54+i*96,90,tabs[i],tab==i,()->{tab=n;reset();});
         }
-        String msg=store.busy?"正在同步  "+store.progress+"%":store.notice;
+        String msg=store.busy?(store.progress==0?"正在同步…":"正在同步  "+store.progress+"%"):store.notice;
         if(!msg.isEmpty()) p.label(p.fit(msg,348,16,false),387,185,16,BLUE);
         if(tab==2) {
             hub.pluginField(p,address,"GitHub 仓库地址",55,244,549);
@@ -177,62 +185,79 @@ final class PluginPanel {
             boolean on=store.enabled(id);
             var def=store.definition(id);
             Runnable open=()->{
-                if(def.portalCleanup()==null && !store.enabled(id)) store.bind(id,true);
+                if(!e.fabric() && !store.enabled(id)) store.bind(id,true);
                 open(id);
             };
             boolean hot=tab==0 && def!=null && hub.target("open"+i,55,y-25,397,50,open);
             card(p,55,y,684,hot);
             GLOBE.at(p,81,y,23,on?BLUE:SUB);
-            p.title(p.fit(e.name(),246,19,true),109,y,19,hot?BLUE:INK);
-            p.label(e.version(),381,y,16,SUB);
+            var update=tab==0?store.availableUpdate(installed):null;
+            p.title(p.fit(e.name(),update==null?246:226,19,true),109,y,19,hot?BLUE:INK);
+            if(update!=null) {
+                button(p,"applyUpdate"+i,347,y,70,update.compatible()?"更新":"需升级",
+                    ()->store.install(installed.source(),update));
+            } else p.label(e.version(),381,y,16,SUB);
             if(tab==0) {
                 if(def!=null) {
                     String binding="plugin."+id;
                     boolean key=hub.target("key"+binding,420,y-22,36,44,()->hub.listen(binding));
                     KEYBOARD.at(p,438,y,20,key || prefs.shortcuts.containsKey(binding)?BLUE:SUB);
                     hub.pluginReset(420,y,36,()->prefs.shortcuts.remove(binding));
-                    boolean toggle=hub.target("enabled"+i,459,y-23,65,46,()->store.bind(id,!on));
-                    hub.toggleSwitch(p,469,y,on,toggle);
-                    if(!def.groups().isEmpty()) button(p,"explore"+i,536,y,89,on?"打开":"启用",open);
-                    else if(def.portalCleanup()!=null) button(p,"portal"+i,536,y,89,"配置",open);
-                    else p.center("交易目标",580,y,16,SUB);
+                    if(store.restartRequired(id)) p.center("重启生效",579,y,16,BLUE);
+                    else {
+                        boolean toggle=hub.target("enabled"+i,459,y-23,65,46,()->store.bind(id,!on));
+                        hub.toggleSwitch(p,469,y,on,toggle);
+                        if(!def.groups().isEmpty()) button(p,"explore"+i,536,y,89,on?"打开":"启用",open);
+                        else if(store.extension(id)!=null) button(p,"extension"+i,536,y,89,"配置",open);
+                        else p.center("交易目标",580,y,16,SUB);
+                    }
                 }
                 button(p,"remove"+i,634,y,94,confirm.equals(id)?"确认卸载":"卸载",()->{
                     if(confirm.equals(id)) { store.uninstall(id);confirm=""; }else confirm=id;
                 });
             } else {
                 p.label(String.format(Locale.ROOT,"%.1f MiB",e.bytes()/1048576.0),465,y,17,SUB);
-                boolean same=installed!=null && installed.entry().sha256().equals(e.sha256());
-                button(p,"download"+i,600,y,126,same?"已安装":!e.compatible()?"需更新本体":installed==null?"安装":"更新",()->{
-                    if(same) {tab=0;reset();}else store.install(item.repo(),e);
+                boolean current=installed!=null &&
+                    (!e.equals(store.availableUpdate(installed)) || !installed.source().equals(item.repo()));
+                button(p,"download"+i,600,y,126,current?"已安装":!e.compatible()?"需更新本体":installed==null?(e.fabric()?"安装并重启":"安装"):"更新",()->{
+                    if(current) {tab=0;reset();}else store.install(item.repo(),e);
                 });
             }
         }
     }
-    private void portalSettings(Pen p,String id) {
+    private void extensionSettings(Pen p,String id) {
         total=0;
+        var extension=store.extension(id);
+        if(extension==null) return;
         BACK.at(p,73,185,23,hub.target("up",52,163,42,45,this::back)?BLUE:SUB);
         p.title(store.definition(id).name(),110,185,23,INK);
         p.title("设置",64,235,18,BLUE);
-        var options=store.portalOptions(id);
-        card(p,55,269,684,false);
-        card(p,55,323,684,false);
-        p.title(store.definition(id).portalCleanup().enchantmentName(),79,269,18,INK);
-        boolean hot=hub.target("portalEnchant",649,245,76,48,()->store.portalOptions(id,
-            new Plugins.PortalOptions(!options.enchanted(),options.range())));
-        hub.toggleSwitch(p,664,269,options.enchanted(),hot);
-        hub.pluginReset(649,269,76,()->store.portalOptions(id,new Plugins.PortalOptions(false,options.range())));
-
-        p.title("挖掘范围",79,323,18,INK);
-        var field=new ConfigForm.Numeric("挖掘范围","格",Plugins.PortalOptions.MIN_RANGE,Plugins.PortalOptions.MAX_RANGE,10,false,()->store.portalOptions(id).range(),
-            value->store.portalOptions(id,new Plugins.PortalOptions(store.portalOptions(id).enchanted(),value)));
-        hub.field(p,"portalRange",field,field.text(),"格",527,323,184);
-        hub.pluginReset(527,323,184,()->store.portalOptions(id,new Plugins.PortalOptions(options.enchanted(),Plugins.PortalOptions.DEFAULT.range())));
-
-        p.title("使用方法",64,388,18,BLUE);
-        p.label("① 激活传送门",79,424,18,INK);
-        p.label("② 保持插件开启，按住中键扫过黑曜石。再次按住可取消",79,466,18,INK);
-        p.label("③ 引爆苦力怕",79,508,18,INK);
+        int y=269;
+        for(var setting:extension.settings()) {
+            card(p,55,y,684,false);
+            p.title(setting.label(),79,y,18,INK);
+            int value=store.option(id,setting.key(),setting.defaultValue());
+            Runnable reset=()->store.setOption(id,setting.key(),setting.defaultValue());
+            if(setting.toggle()) {
+                boolean hot=hub.target("ext"+setting.key(),649,y-24,76,48,()->store.setOption(id,setting.key(),value==0?1:0));
+                hub.toggleSwitch(p,664,y,value!=0,hot);
+                hub.pluginReset(649,y,76,reset);
+            } else {
+                var field=new ConfigForm.Numeric(setting.label(),setting.unit(),setting.min(),setting.max(),setting.scale(),false,
+                    ()->store.option(id,setting.key(),setting.defaultValue()),next->store.setOption(id,setting.key(),next));
+                hub.field(p,"ext"+setting.key(),field,field.text(),setting.unit(),527,y,184);
+                hub.pluginReset(527,y,184,reset);
+            }
+            y+=54;
+        }
+        if(!extension.instructions().isEmpty()) {
+            p.title("使用方法",64,y+11,18,BLUE);
+            for(String line:extension.instructions()) {
+                y+=42;
+                if(y>577) break;
+                p.label(p.fit(line,636,18,false),79,y,18,INK);
+            }
+        }
     }
     private List<Group> groups() {
         String key=filter.trim().toLowerCase(Locale.ROOT);

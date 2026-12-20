@@ -12,6 +12,7 @@ import dev.momohub.carpet.CarpetSession;
 import dev.momohub.update.*;
 import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
+import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
 import net.fabricmc.fabric.api.client.command.v2.*;
 import com.mojang.brigadier.builder.LiteralArgumentBuilder;
 import net.fabricmc.loader.api.FabricLoader;
@@ -27,9 +28,9 @@ public final class MomoHub implements ClientModInitializer {
         Art.preload();
         FabricLoader loader=FabricLoader.getInstance();
         settings=Preferences.load(loader.getConfigDir().resolve("momohub.json"));
-        settings.plugins=new dev.momohub.plugin.Plugins(loader.getConfigDir().resolve("momohub-plugins"));
+        settings.plugins=new dev.momohub.plugin.Plugins(loader.getConfigDir().resolve("momohub-plugins"),loader.getGameDir().resolve("mods"));
+        dev.momohub.plugin.Plugins.setLive(settings.plugins);
         IslandScreen.register(settings.plugins);
-        dev.momohub.plugin.runtime.PortalCleanup.configure(settings.plugins);
         net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientLifecycleEvents.CLIENT_STOPPING.register(c->settings.plugins.close());
         ReplyClient.configure(settings);
         AxShulkersArrowRefill.configure(settings);
@@ -51,11 +52,16 @@ public final class MomoHub implements ClientModInitializer {
         updates=new Updates(paths.size()==1?paths.getFirst():null,loader.getGameDir().resolve("mods"));
         if(settings.automatic) updates.automatic(true,Mirror.of(settings.mirror));
         ClientCommandRegistrationCallback.EVENT.register((dispatcher,context)->register(dispatcher,()->requested=true));
+        ClientPlayConnectionEvents.JOIN.register((handler,sender,client)->settings.plugins.syncOnJoin());
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
             boolean playing=client.screen==null && client.player!=null && client.isWindowActive();
             var hits=Keys.pressed(client,settings,playing);
             IslandScreen.tick(client,settings.plugins,hits.contains("island"));
-            dev.momohub.plugin.runtime.PortalCleanup.tick(client);
+            if(playing) {
+                int pluginUpdates=settings.plugins.takeUpdateNotice();
+                if(pluginUpdates>0 && settings.feedback)
+                    client.gui.setOverlayMessage(Component.literal("MomoHub · "+pluginUpdates+" 个插件可更新"),false);
+            }
             if(settings.camera!=null) {
                 boolean inWorld=client.level!=null && client.player!=null && client.player.isAlive();
                 settings.soulUnavailable=inWorld ? null : "请先进入世界";

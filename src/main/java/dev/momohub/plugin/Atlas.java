@@ -10,13 +10,7 @@ import java.nio.charset.StandardCharsets;
 /** A data-only extension. No downloaded class is ever loaded. */
 public final class Atlas {
     public record Group(String dimension,String name,String key,boolean biome,int count) {}
-    public record PortalRule(String enchantmentName) {}
-    public record Definition(int schema,String id,String name,String version,List<Group> groups,String tradeEntity,
-                             PortalRule portalCleanup) {
-        public Definition(int schema,String id,String name,String version,List<Group> groups,String tradeEntity) {
-            this(schema,id,name,version,groups,tradeEntity,null);
-        }
-    }
+    public record Definition(int schema,String id,String name,String version,List<Group> groups,String tradeEntity) {}
     public record Point(String key,String name,int x,int y,int z,int region) {
         public double distance(double px,double pz) { return Math.hypot(x-px,z-pz); }
         public String coords() { return x+"   "+(region<0?y+"   ":"")+z; }
@@ -33,10 +27,7 @@ public final class Atlas {
             var d=new Gson().fromJson(new String(zip.getInputStream(entry).readNBytes(262145),StandardCharsets.UTF_8),Definition.class);
             if(d.schema()!=1 || !d.id().matches("[a-z][a-z0-9-]{0,47}") || d.name().length()>48 ||
                 !d.version().matches("[0-9.]{1,24}") || d.groups().size()>1000 ||
-                (d.groups().isEmpty() && d.tradeEntity()==null && d.portalCleanup()==null) ||
-                (d.portalCleanup()!=null && (!d.groups().isEmpty() || d.tradeEntity()!=null ||
-                    d.portalCleanup().enchantmentName()==null || d.portalCleanup().enchantmentName().isBlank() ||
-                    d.portalCleanup().enchantmentName().length()>32)) ||
+                (d.groups().isEmpty() && d.tradeEntity()==null) ||
                 (d.tradeEntity()!=null && !d.tradeEntity().matches(RESOURCE))) throw new IOException();
             long total=0;
             for(int i=0;i<d.groups().size();i++) {

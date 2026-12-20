@@ -193,30 +193,6 @@ public final class VaultClient {
         }
     }
 
-    public static void drawBlockOutlines(GuiGraphicsExtractor graphics,GameRenderer renderer,
-                                         Iterable<BlockPos> blocks,int color) {
-        Camera camera=renderer.getMainCamera();
-        if(!camera.isInitialized()) return;
-        Vec3 eye=camera.position();
-        Vector3f forward=new Vector3f(camera.forwardVector());
-        int width=graphics.guiWidth(), height=graphics.guiHeight();
-        for(BlockPos block:blocks) {
-            ScreenPoint[] corners=new ScreenPoint[8];
-            for(int i=0;i<corners.length;i++) {
-                corners[i]=project(renderer,eye,forward,
-                    VaultGeometry.cornerX(i,block.getX(),BOX_EXPAND),
-                    VaultGeometry.cornerY(i,block.getY(),BOX_EXPAND),
-                    VaultGeometry.cornerZ(i,block.getZ(),BOX_EXPAND),width,height);
-            }
-            for(int[] edge:VaultGeometry.BOX_EDGES) {
-                var a=corners[edge[0]];
-                var b=corners[edge[1]];
-                if(a!=null && b!=null)
-                    drawClippedLine(graphics,a.x,a.y,b.x,b.y,LINE_WIDTH,color,width,height);
-            }
-        }
-    }
-
     private static ScreenPoint project(GameRenderer renderer, Vec3 cameraPos, Vector3f forward,
                                        double worldX, double worldY, double worldZ, int width, int height) {
         double dx = worldX - cameraPos.x;
