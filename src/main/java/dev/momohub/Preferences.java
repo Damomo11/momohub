@@ -41,10 +41,11 @@ public final class Preferences {
     public ReplyOptions reply;
     public SoulOptions soul;
     public final transient ReplyQueue queue=new ReplyQueue();
+    public transient dev.momohub.plugin.Plugins plugins;
     public transient SoulEngine camera;
     public transient String soulUnavailable="请先进入世界";
     public static final java.util.Map<String,String> ACTIONS=java.util.Map.of(
-        "soul.home","镜头归位","soul.walk","本体走向准星","soul.snap","按住吸附视角");
+        "island","展开灵动岛","soul.home","镜头归位","soul.walk","本体走向准星","soul.snap","按住吸附视角");
 
     public CrossbowOptions crossbowOptions() {
         if(crossbow==null) crossbow=new CrossbowOptions();
@@ -105,7 +106,7 @@ public final class Preferences {
         shortcuts.remove(id);
         switch(id) {
             case "soul" -> {
-                shortcuts.keySet().removeAll(ACTIONS.keySet());
+                shortcuts.keySet().removeIf(k->k.startsWith("soul."));
                 if(camera!=null) camera.disconnect();
                 var control=soulOptions().controlScroll;
                 soul=new SoulOptions();

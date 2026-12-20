@@ -15,7 +15,7 @@ public enum Mirror {
         return n >= 0 && n < values().length ? values()[n] : AUTO;
     }
 
-    byte[] fetch(String path, int limit, IntConsumer progress) throws IOException {
+    public byte[] fetch(String path, int limit, IntConsumer progress) throws IOException {
         IOException failure = null;
         for (Mirror m : this == AUTO ? List.of(FIRST, SECOND) : List.of(this)) {
             try {

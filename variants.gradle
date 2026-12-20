@@ -28,7 +28,7 @@ subprojects { variant ->
         inputs.file(rootProject.file('variants.gradle'))
         into layout.buildDirectory.dir('generated/platform')
         from(rootProject.file('src/main/java')) {
-            include '**/MomoHub.java','**/GhastServer.java','**/ModMenuBridge.java','**/HubScreen.java','**/Keys.java'
+            include '**/IslandScreen.java','**/MomoHub.java','**/GhastServer.java','**/ModMenuBridge.java','**/HubScreen.java','**/Keys.java'
             include '**/crossbow/runtime/*.java','**/reply/runtime/*.java'
             include '**/shulker/*.java','**/mixin/*.java','**/ghast/runtime/*.java','**/trade/runtime/*.java','**/vault/runtime/*.java'
             filteringCharset='UTF-8'
@@ -79,7 +79,7 @@ subprojects { variant ->
                     if(s.contains('var sampler=')) return null
                 } else {
                     s=s.replace('@Mixin(Minecraft.class) // screen owner','@Mixin(net.minecraft.client.gui.Gui.class)')
-                    s=s.replace('client.screen','client.gui.screen()').replace('client.setScreen(','client.gui.setScreen(')
+                    s=s.replace('client.screen','client.gui.screen()').replace('api.client.gui.screen().v1','api.client.screen.v1').replace('client.setScreen(','client.gui.setScreen(')
                        .replace('minecraft.setScreen(','minecraft.gui.setScreen(').replace('client.gui.setOverlayMessage','client.gui.hud.setOverlayMessage')
                     if(suffix=='v262' || suffix=='v263') s=s.replace('renderer.getMainCamera()','renderer.mainCamera()')
                 }

@@ -24,6 +24,7 @@ public final class Hub {
     private record Target(String id, Rectangle rect, Runnable action, Runnable secondary) {}
     private final List<Target> controls=new ArrayList<>();
     private final Preferences prefs;
+    private final PluginPanel plugins;
     private final Updates updates;
     private final Runnable close;
     private final Map<String,Runnable> panels=new HashMap<>();
@@ -53,7 +54,8 @@ public final class Hub {
         dirty=true;
     }
     private void change() {
-        if(searching) query=line.text();
+        if(pluginInput()) plugins.input(line.text());
+        else if(searching) query=line.text();
         if(editor instanceof Trial) listOffset=0;
         editError="";
         dirty=true;
@@ -98,6 +100,7 @@ public final class Hub {
 
     public Hub(Preferences prefs, Updates updates, Runnable close) {
         this.prefs=prefs;
+        plugins=new PluginPanel(this,prefs);
         this.updates=updates;
         this.close=close;
         for(Feature f:Feature.ALL) if(f.hasForm()) bindForm(f.id(),form(f.id(),prefs));
@@ -187,9 +190,32 @@ public final class Hub {
         } else detail=feature;
     }
     public boolean needsPaint() {
-        return dirty || soulChanged() || damage!=null || status!=updates.state()
+        return dirty || (page==2 && plugins.changed()) || soulChanged() || damage!=null || status!=updates.state()
             || paintedCarpetActive!=prefs.carpetActive || !Objects.equals(paintedCarpetUnavailable,prefs.carpetUnavailable);
     }
+    void pluginReset(int x,int y,int w,Runnable reset) {
+        resets.add(new ResetArea(new Rectangle(x,y-22,w,44),reset,false));
+    }
+    void pluginFocus(String text,int x) {
+        if(!searching) line.reset(text,false);
+        searching=true;
+        focus="";
+        inputX=x+14;
+        if(clickX!=null) {
+            point(clickX,shiftClick);
+            if(doubleClick) line.selectAll();
+            selecting=true;
+        }
+        dirty=true;
+    }
+    void pluginField(Pen p,String text,String placeholder,int x,int y,int width) {
+        boolean hot=target("search",x,y-20,width,40,()->pluginFocus(text,x));
+        p.fill(round(x,y-20,width,40,15),alpha(0xFFFFFF,200));
+        p.line(round(x,y-20,width,40,15),alpha(ON,searching?190:hot?130:48),1.3);
+        if(searching) input(p,x+14,y,width-28,placeholder);
+        else p.label(text.isEmpty()?placeholder:p.fit(text,width-26,17,false),x+14,y,17,text.isEmpty()?MUTED:INK);
+    }
+    public boolean pluginInput() { return page==2 && searching; }
     public boolean editingText() {
         return editor instanceof Numeric || editor instanceof TextList || editor instanceof Text || editor instanceof Trial;
     }
@@ -199,7 +225,7 @@ public final class Hub {
     public boolean overInput() { return hover.equals("search") || hover.equals("configInput") || hover.startsWith("input"); }
     public boolean overControl() { return !hover.isEmpty() && !hover.equals("scrim") && !hover.equals("panel"); }
     private boolean hot(String id) { return id.equals(focus.isEmpty()?hover:focus); }
-    private boolean target(String id,int x,int y,int w,int h,Runnable action) {
+    boolean target(String id,int x,int y,int w,int h,Runnable action) {
         return target(id,x,y,w,h,action,null);
     }
     private boolean target(String id,int x,int y,int w,int h,Runnable action,Runnable secondary) {
@@ -373,6 +399,7 @@ public final class Hub {
     }
     public void search() {
         if(formFeature!=null||detail!=null||choosing||recording()||context!=null||editor!=null) return;
+        if(page==2) { plugins.focus();return; }
         page=0;
         if(!searching) line.reset(query,false);
         searching=true;
@@ -391,7 +418,7 @@ public final class Hub {
             text=text.replaceAll("[^0-9.,+-]","");
             if(text.isEmpty()) return;
         }
-        line.insert(text,searching?24:1024);
+        line.insert(text,pluginInput()?200:searching?24:1024);
         change();
     }
     public void backspace() { erase(false,false); }
@@ -409,6 +436,8 @@ public final class Hub {
         else if(choosing) choosing=false;
         else if(detail!=null) detail=null;
         else if(formFeature!=null) formFeature=null;
+        else if(pluginInput()) searching=false;
+        else if(page==2 && plugins.back()) {}
         else if(searching || (page==0&&!query.isEmpty())) {query="";searching=false;}
         else close.run();
         focus="";
@@ -426,6 +455,7 @@ public final class Hub {
     }
     public void enter() {
         if(typing() && editor!=null && (focus.isEmpty()||focus.equals("configInput"))) commitEditor();
+        else if(pluginInput()) { searching=false;plugins.submit(); }
         else if(searching && !shown.isEmpty()) open(shown.getFirst());
         else for(Target t:controls) if(t.id.equals(focus)&&t.action!=null) {t.action.run();break;}
         focus="";
@@ -511,6 +541,7 @@ public final class Hub {
         Updates.State next=updates.state();
         Pen p=new Pen(canvas);
         int w=canvas.getWidth(),h=canvas.getHeight();
+        if(page==2 && plugins.changed()) dirty=true;
         if(!dirty && !soulChanged() && next==status && canvas==lastFrame && damage!=null &&
             paintedCarpetActive==prefs.carpetActive && Objects.equals(paintedCarpetUnavailable,prefs.carpetUnavailable)) {
             var matrix=java.awt.geom.AffineTransform.getScaleInstance(w/(double)CANVAS_W,h/(double)CANVAS_H);
@@ -530,6 +561,7 @@ public final class Hub {
         header(p);
         if(formFeature!=null) configPage(p);
         else if(page==1) settings(p);
+        else if(page==2) plugins.paint(p);
         else {
             shown=prefs.ordered().stream().filter(this::included).toList();
             filters(p);
@@ -552,10 +584,10 @@ public final class Hub {
     private void header(Pen p) {
         Art.pie(p,52,84,60);
         p.title("MomoHub",119,112,31,INK);
-        String[] titles={"功能","设置"};
-        Glyph[] icons={GRID,SLIDERS};
-        for(int i=0;i<2;i++) {
-            int n=i,x=506+i*117;
+        String[] titles={"功能","设置","插件"};
+        Glyph[] icons={GRID,SLIDERS,GLOBE};
+        for(int i=0;i<3;i++) {
+            int n=i,x=i==2?389:506+i*117;
             boolean active=target("page"+i,x,85,106,56,()->{page=n;formFeature=null;searching=false;});
             int c=page==i?ACCENT:active?INK:SUB;
             icons[i].at(p,x+22,114,22,c,i==0&&page==i);
@@ -593,12 +625,12 @@ public final class Hub {
         }
     }
     private void rule(Pen p,int x,int y,int w) { p.fill(round(x,y,w,1,0),alpha(INK,30)); }
-    private void toggleSwitch(Pen p,int x,int cy,boolean on,boolean hot) {
+    void toggleSwitch(Pen p,int x,int cy,boolean on,boolean hot) {
         p.fill(round(x,cy-13,47,26,13),on?ON:hot?0x92A8C5:0xB2C3D9);
         p.fill(oval(x+(on?24:4),cy-9.5,19,19),0xFFFFFF);
         if(hot) p.line(round(x-3,cy-16,53,32,16),alpha(ACCENT,116),1.4);
     }
-    private void shortcut(Pen p,String id,int x,int cy,int w) {
+    void shortcut(Pen p,String id,int x,int cy,int w) {
         boolean hot=target("key"+id,x,cy-19,w,38,()->listen(id));
         p.fill(round(x,cy-17,w,34,9),hot?alpha(ON,27):alpha(0xFFFFFF,177));
         String value=prefs.shortcuts.getOrDefault(id,"未绑定");
@@ -784,7 +816,7 @@ public final class Hub {
         editError="";
         focus="";
     }
-    private void field(Pen p,String id,Row row,String value,String unit,int x,int y,int w) {
+    void field(Pen p,String id,Row row,String value,String unit,int x,int y,int w) {
         String inputId="input"+id;
         boolean editing=inline() && editingId.equals(inputId);
         boolean hot=target(inputId,x,y-19,w,38,()->{
@@ -812,7 +844,7 @@ public final class Hub {
         dirty=true;
     }
 
-    private void configButton(Pen p,String id,int x,int y,int width,String label,Runnable action) {
+    void configButton(Pen p,String id,int x,int y,int width,String label,Runnable action) {
         boolean hot=target(id,x,y,width,36,action);
         p.fill(round(x,y,width,36,10),hot?alpha(ON,40):alpha(ON,18));
         Shape clip=p.g.getClip();
@@ -885,6 +917,10 @@ public final class Hub {
     private double wheel;
     public boolean scroll(int x,int y,double amount) {
         if(context!=null || holding() || choosing || recording()) return true;
+        if(page==2) {
+            if(inline()) { commitEditor();dirty=true;if(inline()) return true; }
+            plugins.scroll(x,y,amount);dirty=true;return true;
+        }
         if(editor instanceof MultiChoice || editor instanceof Choice) {
             int size=editor instanceof MultiChoice c?c.labels().size():((Choice)editor).labels().size();
             wheel+=amount;
@@ -982,7 +1018,7 @@ public final class Hub {
             try { number.set().accept(number.parse(draft)); }
             catch(IllegalArgumentException e) { editError="请输入数字"; return; }
             editor=null;
-            save();
+            if(page!=2) save();
         } else if(editor instanceof TextList list && !draft.isBlank()) {
             String error=list.validate().apply(draft.strip());
             if(error!=null) { editError=error; return; }

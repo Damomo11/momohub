@@ -126,11 +126,11 @@ public final class HubScreen extends Screen {
         g.pose().popMatrix();
     }
 
-    private static DynamicTexture createTexture(String label,int w,int h) {
+    public static DynamicTexture createTexture(String label,int w,int h) {
         return new DynamicTexture(label,w,h,true);
     }
 
-    private static void upload(BufferedImage image,DynamicTexture target) {
+    public static void upload(BufferedImage image,DynamicTexture target) {
         int[] argb=((DataBufferInt)image.getRaster().getDataBuffer()).getData();
         IntBuffer pixels=MemoryUtil.memIntBuffer(target.getPixels().getPointer(),argb.length);
         for(int i=0;i<argb.length;i++) {
@@ -235,7 +235,7 @@ public final class HubScreen extends Screen {
 
     @Override public boolean charTyped(CharacterEvent e) {
         if(!hub.typing() || !e.isAllowedChatCharacter()) return false;
-        if(e.codepoint()!='/' || hub.editingText()) hub.type(e.codepointAsString());
+        if(e.codepoint()!='/' || hub.editingText() || hub.pluginInput()) hub.type(e.codepointAsString());
         return true;
     }
 

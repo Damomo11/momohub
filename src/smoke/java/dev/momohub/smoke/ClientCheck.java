@@ -91,12 +91,13 @@ public final class ClientCheck implements ClientModInitializer {
                     if(ticks==129) click(screen,753,193);
                     if(ticks==133) click(screen,666,367);
                     if(ticks==138) screen.keyPressed(new KeyEvent(KEY_END,0,0));
-                    if(ticks==46 || ticks==75 || ticks==103 || ticks==124 || ticks==141) {
-                        String name=ticks==46?"carpet.png":ticks==75?"soul.png":ticks==103?"chord.png":ticks==124?"multi.png":"inline.png";
+                    if(ticks==150) click(screen,430,112);
+                    if(ticks==46 || ticks==75 || ticks==103 || ticks==124 || ticks==141 || ticks==159) {
+                        String name=ticks==46?"carpet.png":ticks==75?"soul.png":ticks==103?"chord.png":ticks==124?"multi.png":ticks==141?"inline.png":"plugins.png";
                         Screenshot.grab(new File("."),name,client.getMainRenderTarget(),1,msg->saved++);
                     }
                 }
-                if(saved>=5 || ticks>210) client.stop();
+                if(saved>=6 || ticks>210) client.stop();
                 return;
             }
             if(client.screen instanceof HubScreen screen) {

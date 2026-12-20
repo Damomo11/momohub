@@ -27,6 +27,9 @@ public final class MomoHub implements ClientModInitializer {
         Art.preload();
         FabricLoader loader=FabricLoader.getInstance();
         settings=Preferences.load(loader.getConfigDir().resolve("momohub.json"));
+        settings.plugins=new dev.momohub.plugin.Plugins(loader.getConfigDir().resolve("momohub-plugins"));
+        IslandScreen.register(settings.plugins);
+        net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientLifecycleEvents.CLIENT_STOPPING.register(c->settings.plugins.close());
         ReplyClient.configure(settings);
         AxShulkersArrowRefill.configure(settings);
         String game=loader.getModContainer("minecraft").orElseThrow().getMetadata().getVersion().getFriendlyString();
@@ -50,6 +53,7 @@ public final class MomoHub implements ClientModInitializer {
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
             boolean playing=client.screen==null && client.player!=null && client.isWindowActive();
             var hits=Keys.pressed(client,settings,playing);
+            IslandScreen.tick(client,settings.plugins,hits.contains("island"));
             if(settings.camera!=null) {
                 boolean inWorld=client.level!=null && client.player!=null && client.player.isAlive();
                 settings.soulUnavailable=inWorld ? null : "请先进入世界";

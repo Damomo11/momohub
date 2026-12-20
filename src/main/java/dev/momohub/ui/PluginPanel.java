@@ -1,0 +1,258 @@
+package dev.momohub.ui;
+
+import dev.momohub.Preferences;
+import dev.momohub.plugin.*;
+import dev.momohub.plugin.Atlas.*;
+import java.util.*;
+import static dev.momohub.ui.Pen.*;
+import static dev.momohub.ui.Glyph.*;
+
+final class PluginPanel {
+    private static final int INK=0x193456,SUB=0x486482,BLUE=0x2167AC,GOLD=0xD58724;
+    private final Hub hub;
+    private final Plugins store;
+    private final Preferences prefs;
+    private int tab,section,offset,total,rows=5,columns=1,revision=-1;
+    private String address="",filter="",confirm="";
+    private Navigator nav;
+    private double wheel;
+    private boolean route;
+    PluginPanel(Hub hub,Preferences prefs) {
+        this.hub=hub;
+        this.prefs=prefs;
+        store=prefs.plugins==null?new Plugins(null):prefs.plugins;
+        tab=store.installed().isEmpty()?(store.sources().isEmpty()?2:1):0;
+    }
+    boolean changed() { return store.revision!=revision; }
+    private void reset() { offset=0;confirm="";wheel=0;store.notice=""; }
+    void scroll(int x,int y,double amount) {
+        wheel+=amount;
+        int step=(int)wheel;wheel-=step;
+        if(nav!=null && section<2 && nav.selected!=null && !route && x>=434 && x<565 && Math.abs(y-243)<23) {
+            if(step!=0) nav.count(nav.count()+step);
+        } else offset=Math.clamp(offset-step,0,maxScroll());
+    }
+    private int maxScroll() { return Math.max(0,(total+columns-1)/columns-rows); }
+    private void list(Pen p,int size,int count,int cols,int top,int gap) {
+        total=size;rows=count;columns=cols;
+        offset=Math.min(offset,maxScroll());
+        if(maxScroll()>0) {
+            int height=gap*count;
+            double unit=(double)height/(maxScroll()+count);
+            p.fill(round(746,top,4,height,2),alpha(BLUE,20));
+            p.fill(round(746,top+offset*unit,4,unit*count,2),alpha(BLUE,110));
+        }
+    }
+    void focus() {
+        if(nav==null && tab==2) hub.pluginFocus(address,55);
+        else if(nav!=null && section<2 && nav.selected==null) hub.pluginFocus(filter,55);
+    }
+    void input(String text) { if(nav==null) address=text;else filter=text;offset=0; }
+    void submit() {
+        if(nav==null) store.refresh(address);
+        else if(!groups().isEmpty()) select(groups().getFirst());
+    }
+    boolean back() {
+        if(nav==null) return false;
+        reset();
+        if(route) route=false;
+        else if(nav.selected!=null && section<2) nav.search(null,false);
+        else nav=null;
+        return true;
+    }
+    void paint(Pen p) {
+        revision=store.revision;
+        if(nav!=null && nav!=store.active) { nav=null;reset(); }
+        if(nav==null) library(p);else explorer(p);
+    }
+    private void button(Pen p,String id,int x,int y,int w,String text,Runnable action) {
+        hub.configButton(p,id,x,y-18,w,text,action);
+    }
+    private void pill(Pen p,String id,int x,int w,String text,boolean selected,Runnable action) {
+        boolean over=hub.target(id,x,165,w,40,action);
+        if(selected||over) p.fill(round(x,165,w,40,20),selected?col(BLUE):alpha(BLUE,24));
+        p.text(text,x+w/2,184,17,selected?0xFFFFFF:SUB,selected,true);
+    }
+    private void card(Pen p,int x,int y,int w,boolean hot) {
+        p.fill(round(x,y-25,w,50,14),alpha(0xFFFFFF,hot?242:154));
+        if(hot) p.line(round(x,y-25,w,50,14),alpha(BLUE,95),1.2);
+    }
+    private void library(Pen p) {
+        String[] tabs={"已安装","发现","插件源"};
+        for(int i=0;i<3;i++) {
+            int n=i;
+            pill(p,"library"+i,54+i*96,90,tabs[i],tab==i,()->{tab=n;reset();});
+        }
+        String msg=store.busy?"正在同步  "+store.progress+"%":store.notice;
+        if(!msg.isEmpty()) p.label(p.fit(msg,348,16,false),387,185,16,BLUE);
+        if(tab==2) {
+            hub.pluginField(p,address,"GitHub 仓库地址",55,244,549);
+            button(p,"addSource",615,244,124,"添加源",()->store.refresh(address));
+            var sources=List.copyOf(store.sources().keySet());
+            list(p,sources.size(),5,1,279,57);
+            for(int i=offset;i<Math.min(offset+5,total);i++) {
+                int y=304+(i-offset)*57;
+                String s=sources.get(i);
+                card(p,55,y,684,false);
+                GLOBE.at(p,82,y,22,BLUE);
+                p.title(p.fit(s,342,18,true),110,y,18,INK);
+                button(p,"browse"+i,456,y,84,"浏览",()->{tab=1;reset();});
+                button(p,"sync"+i,550,y,84,"刷新",()->store.refresh(s));
+                button(p,"forget"+i,644,y,84,"移除",()->store.removeSource(s));
+            }
+            if(total==0) {
+                GLOBE.at(p,397,372,52,BLUE);
+                p.center("还没有插件源",397,427,20,SUB);
+            }
+            return;
+        }
+        record Item(String repo,Plugins.Entry e) {}
+        var items=new ArrayList<Item>();
+        if(tab==0) store.installed().values().forEach(i->items.add(new Item(i.source(),i.entry())));
+        else store.sources().forEach((s,entries)->entries.forEach(e->items.add(new Item(s,e))));
+        list(p,items.size(),6,1,221,59);
+        if(items.isEmpty()) {
+            p.center(tab==0?"还没有安装插件":"暂无可用插件",397,346,21,SUB);
+            button(p,"toSource",323,405,148,"管理插件源",()->{tab=2;reset();});
+        }
+        for(int i=offset;i<Math.min(offset+6,total);i++) {
+            var item=items.get(i);
+            var e=item.e();
+            int y=248+(i-offset)*59;
+            String id=e.id();
+            var installed=store.installed().get(id);
+            boolean on=store.enabled(id);
+            var def=store.definition(id);
+            Runnable open=()->{
+                if(!store.enabled(id)) store.bind(id,true);
+                if(store.enabled(id) && !def.groups().isEmpty()) {
+                    nav=store.open(id);section=nav.selected!=null && nav.selected.biome()?1:0;filter="";route=false;reset();
+                    if(nav.selected!=null) nav.search(nav.selected,false);
+                }
+            };
+            boolean hot=tab==0 && def!=null && hub.target("open"+i,55,y-25,397,50,open);
+            card(p,55,y,684,hot);
+            GLOBE.at(p,81,y,23,on?BLUE:SUB);
+            p.title(p.fit(e.name(),264,19,true),109,y,19,hot?BLUE:INK);
+            p.label(e.version(),381,y,16,SUB);
+            if(tab==0) {
+                if(def!=null) {
+                    boolean toggle=hub.target("enabled"+i,459,y-23,65,46,()->store.bind(id,!on));
+                    hub.toggleSwitch(p,469,y,on,toggle);
+                    if(!def.groups().isEmpty()) button(p,"explore"+i,536,y,89,on?"打开":"启用",open);
+                    else p.center("交易目标",580,y,16,SUB);
+                }
+                button(p,"remove"+i,634,y,94,confirm.equals(id)?"确认卸载":"卸载",()->{
+                    if(confirm.equals(id)) { store.uninstall(id);confirm=""; }else confirm=id;
+                });
+            } else {
+                p.label(String.format(Locale.ROOT,"%.1f MiB",e.bytes()/1048576.0),465,y,17,SUB);
+                boolean same=installed!=null && installed.entry().sha256().equals(e.sha256());
+                button(p,"download"+i,600,y,126,same?"已安装":installed==null?"安装":"更新",()->{
+                    if(same) {tab=0;reset();}else store.install(item.repo(),e);
+                });
+            }
+        }
+    }
+    private List<Group> groups() {
+        String key=filter.trim().toLowerCase(Locale.ROOT);
+        return nav.groups().stream().filter(g->g.biome()==(section==1) &&
+            (g.name().contains(key) || g.key().contains(key))).toList();
+    }
+    private void select(Group g) { reset();route=false;nav.search(g,false); }
+    private void explorer(Pen p) {
+        BACK.at(p,73,185,23,hub.target("up",52,163,42,45,this::back)?BLUE:SUB);
+        String[] titles={"结构","群系","收藏","追踪 "+nav.stops().size(),"设置"};
+        for(int i=0;i<titles.length;i++) {
+            int n=i;
+            pill(p,"exploreTab"+i,99+i*93,91,titles[i],section==i,()->{
+                section=n;reset();filter="";route=false;
+                if(n<2) nav.search(null,false);
+            });
+        }
+        p.center(switch(store.dimension) {
+            case "minecraft:overworld" -> "主世界";
+            case "minecraft:the_nether" -> "下界";
+            case "minecraft:the_end" -> "末地";
+            default -> "当前维度";
+        },688,185,17,BLUE);
+        if(section==4) {
+            total=0;
+            for(int i=0;i<3;i++) card(p,55,257+61*i,684,false);
+            p.title("灵动岛",79,257,18,INK);
+            boolean hot=hub.target("showIsland",649,233,76,48,()->nav.island(!nav.island()));
+            hub.toggleSwitch(p,664,257,nav.island(),hot);
+            p.title("展开灵动岛",79,318,18,INK);
+            hub.shortcut(p,"island",530,318,181);
+            hub.pluginReset(649,257,76,()->nav.island(true));
+            hub.pluginReset(530,318,181,()->prefs.shortcuts.remove("island"));
+            p.title("已到达与跳过  ·  "+nav.visitedCount(),79,379,18,INK);
+            button(p,"again",593,379,118,"重新探索",nav::clearVisited);
+        } else if(section<2 && nav.selected==null) {
+            hub.pluginField(p,filter,section==0?"搜索结构名称或 ID":"搜索群系名称或 ID",55,242,684);
+            var list=groups();
+            list(p,list.size(),5,2,276,58);
+            for(int i=offset*2;i<Math.min(offset*2+10,total);i++) {
+                int x=55+(i%2)*348,y=301+(i/2-offset)*58;
+                var g=list.get(i);
+                boolean hot=hub.target("group"+i,x,y-25,336,50,()->select(g));
+                card(p,x,y,336,hot);
+                p.title(p.fit(g.name(),268,18,true),x+18,y,18,hot?BLUE:INK);
+                NEXT.at(p,x+307,y,18,hot?BLUE:SUB);
+            }
+            if(list.isEmpty()) p.center("没有匹配的地点",397,372,19,SUB);
+        } else points(p);
+    }
+    private void points(Pen p) {
+        boolean queue=section==3;
+        var points=queue?nav.stops():section==2?nav.favorites():route?nav.plan:nav.results;
+        String label=queue?"正在追踪":section==2?"收藏地点":nav.selected.name();
+        p.title(p.fit(label,242,21,true),63,243,21,INK);
+        if(section<2) {
+            if(route && points.isEmpty() && !nav.loading) route=false;
+            if(route && !points.isEmpty()) {
+                double length=0,x=store.x,z=store.z;
+                for(var q:points) {length+=q.distance(x,z);x=q.x();z=q.z();}
+                button(p,"nearest",295,243,90,"返回",()->select(nav.selected));
+                button(p,"all",395,243,145,"全部加入 "+points.size(),()->{
+                    if(nav.addAll(points)) { section=3;reset(); }
+                    else store.notice="追踪最多 "+Atlas.MAX_STOPS+" 站，当前队列已保留";
+                });
+                button(p,"go",550,243,188,"开始追踪 "+points.size()+" 站",()->{nav.track(points);section=3;reset();});
+                p.center(store.notice.isEmpty()?"全程 "+Math.round(length)+" m":store.notice,399,576,16,SUB);
+            } else if(!route) {
+                button(p,"nearest",319,243,100,"刷新附近",()->select(nav.selected));
+                var number=new ConfigForm.Numeric("连搜站数","站",1,Atlas.MAX_STOPS,1,false,nav::count,nav::count);
+                hub.field(p,"count",number,number.text(),"站",439,243,112);
+                hub.pluginReset(439,243,112,()->nav.count(10));
+                button(p,"route",570,243,168,"规划路线",()->{reset();route=true;nav.search(nav.selected,true);});
+            }
+        } else if(queue) {
+            button(p,"hide",469,243,130,nav.island()?"隐藏灵动岛":"显示灵动岛",()->nav.island(!nav.island()));
+            button(p,"stop",609,243,126,"结束追踪",()->nav.track(List.of()));
+        }
+        list(p,points.size(),5,1,276,58);
+        if(points.isEmpty()) p.center(nav.loading?"正在查找…":!nav.error.isEmpty()?nav.error:
+            queue?"暂无追踪地点":section==2?"暂无收藏":"没有更多地点",397,375,20,SUB);
+        for(int i=offset;i<Math.min(offset+5,total);i++) {
+            var q=points.get(i);
+            int y=301+(i-offset)*58;
+            card(p,55,y,684,false);
+            boolean star=hub.target("fav"+i,60,y-22,44,44,()->nav.star(q));
+            STAR.at(p,82,y,20,star||nav.starred(q)?GOLD:SUB,nav.starred(q));
+            String text=section<2?(route?(i+1)+"  ·  ":"")+q.coords():p.fit(q.name(),135,16,true);
+            p.title(text,110,y,section<2?18:16,INK);
+            if(section>=2) p.label(q.coords(),251,y,15,SUB);
+            p.center(Math.round(q.distance(store.x,store.z))+" m",section>=2?471:439,y,16,BLUE);
+            if(queue) {
+                if(i==0) p.center("下一站",573,y,16,BLUE);
+                else button(p,"first"+i,530,y,86,"优先",()->{nav.first(q);reset();});
+                button(p,"skip"+i,626,y,99,"跳过",()->nav.skip(q));
+            } else {
+                boolean added=nav.stops().stream().anyMatch(t->t.token().equals(q.token()));
+                button(p,"add"+i,530,y,86,added?"已加入":nav.stops().size()>=Atlas.MAX_STOPS?"已满":"加入",()->nav.add(q));
+                button(p,"track"+i,626,y,99,"追踪",()->{nav.track(List.of(q));section=3;reset();});
+            }
+        }
+    }
+}

@@ -158,10 +158,13 @@ public final class TradeClient {
     }
 
     private static void handleVillagerTrading(TradeOptions config, LocalPlayer player, MultiPlayerGameMode interaction) {
-        List<Villager> visible = nearby(player, Villager.class, config.tradeRange,
-            villager -> villager.isAlive() && isAllowedProfession(villager, config));
+        String override=prefs.plugins==null?null:prefs.plugins.tradeEntity();
+        List<Entity> visible = nearby(player, Entity.class, config.tradeRange,
+            entity -> entity.isAlive() && (override==null
+                ? entity instanceof Villager v && isAllowedProfession(v, config)
+                : override.equals(BuiltInRegistries.ENTITY_TYPE.getKey(entity.getType()).toString())));
 
-        for (Villager villager : visible) {
+        for (Entity villager : visible) {
             UUID uuid = villager.getUUID();
             if (!villagerOrderMap.containsKey(uuid)) {
                 villagerOrderMap.put(uuid, villagerOrderMap.size());
@@ -175,7 +178,7 @@ public final class TradeClient {
         while (checked < orderedVillagers.size()) {
             startRoundIfNeeded(config, player);
             UUID targetUuid = orderedVillagers.get(currentIndex);
-            Optional<Villager> target = visible.stream().filter(v -> v.getUUID().equals(targetUuid)).findFirst();
+            Optional<Entity> target = visible.stream().filter(v -> v.getUUID().equals(targetUuid)).findFirst();
             if (target.isPresent()) {
                 tradeWith(config, player, interaction, target.get(), targetUuid);
                 return;
@@ -194,7 +197,7 @@ public final class TradeClient {
     }
 
     private static void tradeWith(TradeOptions config, LocalPlayer player, MultiPlayerGameMode interaction,
-                                  Villager target, UUID targetUuid) {
+                                  Entity target, UUID targetUuid) {
         int position = currentIndex + 1;
         int total = orderedVillagers.size();
         pendingTrade = TradeContext.from(target, position, total);
@@ -324,7 +327,9 @@ public final class TradeClient {
     private record TradeContext(UUID targetUuid, String professionId, int position, int total) {
         static TradeContext empty() { return new TradeContext(null, "", 0, 0); }
 
-        static TradeContext from(Villager villager, int position, int total) {
+        static TradeContext from(Entity entity, int position, int total) {
+            if(!(entity instanceof Villager villager))
+                return new TradeContext(entity.getUUID(),BuiltInRegistries.ENTITY_TYPE.getKey(entity.getType()).toString(),position,total);
             Holder<VillagerProfession> profession = villager.getVillagerData().profession();
             Identifier id = BuiltInRegistries.VILLAGER_PROFESSION.getKey(profession.value());
             return new TradeContext(villager.getUUID(), id == null ? "" : id.toString(), position, total);

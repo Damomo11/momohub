@@ -8,6 +8,7 @@ MomoHub is a Fabric mod that brings automation and gameplay utilities into one i
 - Carpet map printing and villager trading
 - Vault tracking, free camera, and Happy Ghast controls
 - Rule-based automatic replies, configurable shortcuts, and update checks
+- Optional server plugins with custom sources and per-server controls
 
 ## Installation
 
