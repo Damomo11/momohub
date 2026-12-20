@@ -2,6 +2,7 @@ package dev.momohub.update;
 
 import dev.momohub.BuildInfo;
 import java.io.*;
+import java.net.URI;
 import java.nio.file.*;
 import java.security.*;
 import java.util.*;
@@ -103,6 +104,46 @@ class UpdateTest {
             await(u,FAILED);
             assertFalse(u.state().locked());
             assertNull(staged.get());
+        }
+    }
+
+    @Test void switchesSourcesAfterInterruptedTruncatedAndCorruptedDownloads() throws Exception {
+        byte[] manifest=sign(build.minecraft(),"0.10.0");
+        var attempts=new ArrayList<Mirror>();
+        var u=new Updates(build,(mirror,path,max,progress)->{
+            if(path.endsWith(".txt")) return manifest;
+            attempts.add(mirror);
+            progress.accept(jar.length/2);
+            return switch(mirror) {
+                case SECOND -> throw new IOException("Connection reset");
+                case FIRST -> Arrays.copyOf(jar,jar.length/2);
+                case GH_PROXY_ORG -> new byte[jar.length];
+                case OFFICIAL -> jar;
+                default -> throw new AssertionError("Unexpected fallback");
+            };
+        },(file,sha)->staged.set(file),pair.getPublic().getEncoded());
+        u.automatic(true,Mirror.SECOND);
+        await(u,STAGED);
+        assertEquals(List.of(Mirror.SECOND,Mirror.FIRST,Mirror.GH_PROXY_ORG,Mirror.OFFICIAL),attempts);
+        assertArrayEquals(jar,staged.get());
+    }
+
+    @Test void verifiesOtherSourcesWhenFirstManifestIsStale() throws Exception {
+        byte[] stale=sign(build.minecraft(),"0.1.0");
+        byte[] current=sign(build.minecraft(),"0.10.0");
+        var u=new Updates(build,(mirror,path,max,progress)->mirror==Mirror.FIRST?stale:current,
+            (file,sha)->fail("Manual check must not install"),pair.getPublic().getEncoded());
+        u.start(Mirror.AUTO,false);
+        await(u,AVAILABLE);
+    }
+
+    @Test void officialReleaseRedirectsStayOnAllowedHttpsHosts() {
+        assertEquals("https://github.com/Damomo11/momohub/releases/latest",
+            Mirror.OFFICIAL.url("Damomo11/momohub/releases/latest").toString());
+        for(Mirror source:List.of(Mirror.OFFICIAL,Mirror.FIRST)) {
+            assertTrue(source.allowsRedirect(URI.create("https://release-assets.githubusercontent.com/file")));
+            assertFalse(source.allowsRedirect(URI.create("https://release-assets.githubusercontent.com.example.com/file")));
+            assertFalse(source.allowsRedirect(URI.create("http://release-assets.githubusercontent.com/file")));
         }
     }
 

@@ -4,6 +4,7 @@ import dev.momohub.BuildInfo;
 import java.io.*;
 import java.nio.file.*;
 import java.security.*;
+import java.util.List;
 import java.util.function.IntConsumer;
 import java.util.jar.JarInputStream;
 import com.google.gson.JsonParser;
@@ -28,6 +29,7 @@ public final class Updates {
     private final byte[] key;
     private volatile State state = new State(IDLE,"尚未检查更新","检查更新",0);
     private Release available;
+    private static final System.Logger LOG=System.getLogger("MomoHub");
     private volatile boolean auto;
 
     public Updates(Path installed, Path mods) {
@@ -57,19 +59,19 @@ public final class Updates {
 
     public synchronized void start(Mirror mirror, boolean startup) {
         if (state.locked()) return;
-        Release selected = state.phase() == AVAILABLE ? available : null;
-        state = new State(CHECKING,"正在连接 GitHub 代理","检查中…",0);
+        Release selected = state.phase() == AVAILABLE || state.phase() == FAILED ? available : null;
+        state = new State(CHECKING,"正在检查更新","检查中…",0);
         Thread.ofVirtual().name("MomoHub update").start(() -> run(mirror,selected,startup));
     }
 
     private void run(Mirror mirror, Release selected, boolean startup) {
+        String releases=build.repository()+"/releases/";
+        List<Mirror> sources=mirror.candidates();
         try {
-            String releases = build.repository() + "/releases/";
             Release release = selected;
             if (release == null) {
-                byte[] manifest = fetch.get(mirror,releases+"latest/download/momohub-"+build.minecraft()+".txt",4096,n -> {});
-                release = Release.verify(manifest,build,key);
-                if (!release.newerThan(build.version())) {
+                release=check(sources,releases+"latest/download/momohub-"+build.minecraft()+".txt");
+                if (release==null) {
                     state = new State(CURRENT,"已是最新版本","重新检查",0);
                     return;
                 }
@@ -85,14 +87,7 @@ public final class Updates {
             }
             String version = release.version();
             String name = "momohub-"+version+"-mc"+build.minecraft()+".jar";
-            int total = release.bytes();
-            state = new State(DOWNLOADING,"正在下载  v"+version,"0%",0);
-            byte[] jar = fetch.get(mirror,releases+"download/v"+version+"/"+name,total,n -> {
-                int percent = Math.min(99, (int)(n*100L/total));
-                state = new State(DOWNLOADING,"正在下载  v"+version,percent+"%",percent);
-            });
-            release.validate(jar);
-            verifyMod(jar,version);
+            byte[] jar=download(sources,releases+"download/v"+version+"/"+name,release);
             if (startup && !auto) {
                 state = new State(AVAILABLE,"发现新版本  v"+version,"下载更新",0);
                 return;
@@ -103,12 +98,68 @@ public final class Updates {
         } catch (GeneralSecurityException | IllegalArgumentException e) {
             fail("更新校验失败，已拦截",e);
         } catch (Exception e) {
-            fail(state.progress()==100 ? "无法安排安装，请检查 mods 目录" : "未获取到发布文件，稍后重试",e);
+            String message=switch(state.phase()) {
+                case CHECKING -> "无法获取更新清单，请检查网络";
+                case DOWNLOADING -> state.progress()==100 ? "无法安排安装，请检查 mods 目录" : "各线路下载均失败，可重试";
+                default -> "更新失败，可重试";
+            };
+            fail(message,e);
         }
     }
 
+    private Release check(List<Mirror> sources,String path) throws IOException,GeneralSecurityException {
+        boolean checked=false;
+        GeneralSecurityException invalid=null;
+        for(Mirror source:sources) {
+            state=new State(CHECKING,"正在检查 · "+source.label,"检查中…",0);
+            try {
+                Release release=Release.verify(fetch.get(source,path,4096,n->{}),build,key);
+                if(release.newerThan(build.version())) return release;
+                checked=true;
+            } catch(GeneralSecurityException | IllegalArgumentException e) {
+                invalid=new SignatureException("Invalid update manifest",e);
+                logSource(source,e);
+            } catch(IOException e) {
+                logSource(source,e);
+            }
+        }
+        if(checked) return null;
+        if(invalid!=null) throw invalid;
+        throw new IOException("No source provided a release manifest");
+    }
+
+    private byte[] download(List<Mirror> sources,String path,Release release) throws IOException,GeneralSecurityException {
+        GeneralSecurityException invalid=null;
+        int size=release.bytes();
+        for(Mirror source:sources) {
+            String message="下载 v"+release.version()+" · "+source.label;
+            state=new State(DOWNLOADING,message,"0%",0);
+            try {
+                byte[] jar=fetch.get(source,path,size,n->{
+                    int percent=Math.min(99,(int)(n*100L/size));
+                    state=new State(DOWNLOADING,message,percent+"%",percent);
+                });
+                if(jar.length!=size) throw new EOFException("Incomplete release file ("+jar.length+"/"+size+")");
+                release.validate(jar);
+                verifyMod(jar,release.version());
+                return jar;
+            } catch(GeneralSecurityException | IllegalArgumentException e) {
+                invalid=new SignatureException("Invalid release file",e);
+                logSource(source,e);
+            } catch(IOException e) {
+                logSource(source,e);
+            }
+        }
+        if(invalid!=null) throw invalid;
+        throw new IOException("No source completed the download");
+    }
+
+    private static void logSource(Mirror source,Exception e) {
+        LOG.log(System.Logger.Level.WARNING,"Update source "+source.label+": "+e.getMessage());
+    }
+
     private void fail(String message, Exception e) {
-        System.getLogger("MomoHub").log(System.Logger.Level.WARNING,message+": "+e.getMessage());
+        LOG.log(System.Logger.Level.WARNING,message+": "+e.getMessage());
         state = new State(FAILED,message,"重试",0);
     }
 

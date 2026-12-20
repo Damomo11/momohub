@@ -668,7 +668,7 @@ class HubTest {
         paint();
         hub.tab(1); hub.tab(1); hub.enter(); paint();
         click(221,190); click(598,503);
-        click(623,429);
+        click(623,307);
         assertEquals(2,prefs.mirror);
         click(560,114);
         click(312,269);

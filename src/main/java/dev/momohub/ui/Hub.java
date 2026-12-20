@@ -1072,7 +1072,7 @@ public final class Hub {
     private void updatePage(Pen p) {
         Art.pie(p,75,260,80);
         p.title("MomoHub  v"+BUILD.version(),175,283,25,INK);
-        p.label(status.message(),177,324,18,status.phase()==FAILED?0xAB334F:status.phase()==STAGED?ON:SUB);
+        p.label(p.fit(status.message(),345,18,false),177,324,18,status.phase()==FAILED?0xAB334F:status.phase()==STAGED?ON:SUB);
         boolean busy=status.locked();
         boolean active=!busy&&target("update",530,270,180,60,()->updates.start(Mirror.of(prefs.mirror),false));
         p.fill(round(530,270,180,60,13),busy?MUTED:active?ON:ACCENT);
@@ -1103,14 +1103,15 @@ public final class Hub {
     }
     private void mirrorMenu(Pen p) {
         scrim(p);
-        box(p,458,287,263,187);
+        int top=195, rowHeight=45;
+        box(p,458,top-10,263,Mirror.values().length*rowHeight+20);
         for(Mirror m:Mirror.values()) {
-            int y=298+55*m.ordinal();
+            int y=top+rowHeight*m.ordinal();
             boolean selected=Mirror.of(prefs.mirror)==m;
-            boolean hot=target("mirror"+m.ordinal(),468,y,243,54,()->{prefs.mirror=m.ordinal();save();choosing=false;});
-            if(hot) p.fill(round(468,y,243,54,10),alpha(ON,25));
-            p.label(m.label,489,y+26,18,selected?ACCENT:INK);
-            if(selected) CHECK.at(p,684,y+27,20,ACCENT);
+            boolean hot=target("mirror"+m.ordinal(),468,y,243,rowHeight,()->{prefs.mirror=m.ordinal();save();choosing=false;});
+            if(hot) p.fill(round(468,y,243,rowHeight,10),alpha(ON,25));
+            p.label(m.label,489,y+22,18,selected?ACCENT:INK);
+            if(selected) CHECK.at(p,684,y+22,20,ACCENT);
         }
     }
 }
