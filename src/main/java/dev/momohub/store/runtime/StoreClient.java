@@ -39,6 +39,7 @@ public final class StoreClient {
     final StoreScreen.Catalog catalog=new StoreScreen.Catalog();
     private long warehouse;
     private final CushionTravel travel=new CushionTravel();
+    private final StoreWalk walk=new StoreWalk();
     private final Deque<BlockPos> targets=new ArrayDeque<>(),fallback=new ArrayDeque<>();
     private final Map<BlockPos,Integer> sent=new LinkedHashMap<>();
     private int tick,timeout,total,done,missed;
@@ -46,6 +47,7 @@ public final class StoreClient {
     private BlockPos current;
     private AbstractContainerMenu opened;
     private BoxTransfer loan;
+    private boolean openBoxInBarrelView=true;
     private boolean unpacking,allowUnpack,cancelling;
     private final Deque<Map.Entry<Stock,Integer>> batch=new ArrayDeque<>();
     private int batchTotal,batchDone;
@@ -82,6 +84,14 @@ public final class StoreClient {
         StoreServux.stop();
         if(live!=null) { live.cache.save(); live.savePreferences(); }
         live=null;
+    }
+    public static Vec2 walkInput() {
+        var store=live;
+        if(store==null || !store.walk.moving() || !prefs.active("store") || prefs.active("soul")
+            || store.client.screen!=store.view || store.client.level!=store.level) return null;
+        var player=store.client.player;
+        return player!=null && player.isAlive() && !player.isSpectator() && player.containerMenu==player.inventoryMenu
+            ?store.walk.input(player):null;
     }
     private StoreClient(Minecraft mc) {
         client=mc;
@@ -166,10 +176,14 @@ public final class StoreClient {
         if(loan!=null && loan.phase==BoxTransfer.Phase.OPEN) {
             if(++loan.wait<3) return;
             if(cancelling) { returnBox(""); return; }
-            if(client.player.containerMenu!=client.player.inventoryMenu || !loan.open(client)) {
-                finish("取盒未确认，请检查背包"); return;
-            }
+            var menu=opened==null?client.player.inventoryMenu:opened;
+            opened=null;
+            received=false;
             timeout=tick+50;
+            if(!loan.open(client,menu)) {
+                opened=menu==client.player.inventoryMenu?null:menu;
+                returnBox("取盒未确认，请检查背包");
+            }
             return;
         }
         if(opened!=null) {
@@ -184,8 +198,13 @@ public final class StoreClient {
         if(timeout!=0) {
             if(tick>=timeout) {
                 if(loan!=null && loan.phase==BoxTransfer.Phase.WAIT) {
-                    loan.rollbackClick(client);
-                    returnBox("服务器未开启快捷潜影盒");
+                    boolean sameWindow=loan.clickMenu!=client.player.inventoryMenu;
+                    boolean restored=restoreBoxClick();
+                    if(sameWindow && restored && !cancelling) {
+                        openBoxInBarrelView=false;
+                        loan.wait=0;
+                        loan.phase=BoxTransfer.Phase.OPEN;
+                    } else returnBox(restored?"服务器未开启快捷潜影盒":"开盒未确认，请检查物品");
                 } else if(confirm || loan!=null) finish("未确认本次存取，请重新同步");
                 else skip();
             }
@@ -199,21 +218,19 @@ public final class StoreClient {
             if(level.hasChunkAt(current)) cache.remove(current);
             skip(); return;
         }
-        var eye=client.player.getEyePosition();
         double reach=BarrelBuilder.reach(client,prefs);
-        if(travel.moving() || new AABB(current).distanceToSqr(eye)>reach*reach) {
-            if(!prefs.store.cushion || !travel.step(client,current,reach)) skip();
+        var hit=StoreWalk.barrelHit(client.player,client.player.getEyePosition(),current,reach);
+        if(travel.moving() || hit==null) {
+            if(prefs.store.cushion && !walk.moving() && travel.step(client,current,reach)) return;
+            if(!walk.step(client,current,reach)) skip();
             return;
         }
-        var center=Vec3.atCenterOf(current);
-        var delta=eye.subtract(center);
-        var face=Math.abs(delta.x)>=Math.abs(delta.z)?(delta.x>=0?Direction.EAST:Direction.WEST):
-            (delta.z>=0?Direction.SOUTH:Direction.NORTH);
+        walk.stop();
         // A delayed verification must not leave a completed transfer out of the disk snapshot.
         timeout=tick+(confirm || loan!=null?120:50);
         internal=true;
         try {
-            client.gameMode.useItemOn(client.player,InteractionHand.MAIN_HAND,new BlockHitResult(center,face,current,false));
+            client.gameMode.useItemOn(client.player,InteractionHand.MAIN_HAND,hit);
         } finally { internal=false; }
     }
 
@@ -299,7 +316,13 @@ public final class StoreClient {
     public static boolean hide(Screen screen) {
         var s=live;
         if(s==null) return false;
-        if(s.closing && screen==null && s.client.screen==s.view) return true;
+        if(screen==null && s.client.screen==s.view) {
+            if(s.closing) return true;
+            // Some servers explicitly close the old barrel screen before opening the box.
+            if(s.loan!=null && s.loan.phase==BoxTransfer.Phase.WAIT && s.client.player!=null
+                && s.loan.clickMenu!=s.client.player.inventoryMenu
+                && s.client.player.containerMenu==s.client.player.inventoryMenu) return true;
+        }
         if(!s.busy() || s.current==null || s.timeout==0 || s.opened!=null || s.client.screen!=s.view) return false;
         if(s.loan!=null && s.loan.phase==BoxTransfer.Phase.WAIT) {
             if(!(screen instanceof AbstractContainerScreen<?> box) || box.getMenu().slots.size()!=63
@@ -392,6 +415,14 @@ public final class StoreClient {
         loan.phase=BoxTransfer.Phase.RETURN;
         loan.error=reason;
     }
+    private boolean restoreBoxClick() {
+        boolean restored=loan.rollbackClick(client);
+        if(client.player!=null && loan.clickMenu==client.player.containerMenu && loan.clickMenu!=client.player.inventoryMenu) {
+            opened=loan.clickMenu;
+            closeMenu();
+        }
+        return restored;
+    }
     private void handleBox(List<ItemStack> stacks) {
         if(loan!=null && loan.phase==BoxTransfer.Phase.EXTRACT) {
             if(cancelling || loan.extract(client,opened)) returnBox(loan.error);
@@ -402,7 +433,7 @@ public final class StoreClient {
             if(!containsPacked(stacks)) { next(); return; }
             loan=BoxTransfer.take(client,opened,key,wanted-moved);
             if(loan==null) { finish(result()+" · 拆盒需预留空位"); return; }
-            closeMenu();
+            if(!openBoxInBarrelView) closeMenu();
         } else if(loan.phase==BoxTransfer.Phase.RETURN) {
             if(!loan.putBack(client,opened)) { finish("盒子未放回，请检查背包"); return; }
             closeMenu();
@@ -430,16 +461,18 @@ public final class StoreClient {
         next();
     }
     private void next() {
+        walk.stop();
         closeMenu();
         current=null; confirm=false; planned=0;
     }
     private String result() {
         if(scanning) return "已同步 "+done+" 个木桶"+(missed==0?"":"，未读取 "+missed+" 个");
-        return (deposit?"已存入 ":"已取出 ")+moved+" / "+wanted+(missed>0?" · 部分木桶不可达":"");
+        return (deposit?"已存入 ":"已取出 ")+moved+" / "+wanted+
+            (moved<wanted && missed>0?" · 部分木桶未能打开":"");
     }
     private void finish(String text) {
         if(loan!=null) {
-            loan.rollbackClick(client);
+            if(loan.phase==BoxTransfer.Phase.WAIT) restoreBoxClick();
             if(loan.phase!=BoxTransfer.Phase.VERIFY) message("回盒中断，请检查背包");
         }
         loan=null; unpacking=allowUnpack=cancelling=false;
@@ -466,10 +499,11 @@ public final class StoreClient {
     StoreIndex index() { return cache.index(warehouse); }
     boolean busy() { return scanning || key!=null; }
     String status() {
-        if(scanning) return (handshake?"连接 Servux":remote?"Servux 同步":"读取木桶")+"  "+(done+missed)+" / "+total;
+        if(scanning) return (handshake?"连接 Servux":remote?"Servux 同步":
+            travel.moving() || walk.moving()?"移动中":"读取木桶")+"  "+(done+missed)+" / "+total;
         if(loan!=null) return cancelling?"停止中 · 正在归还潜影盒":
             switch(loan.phase) { case OPEN,WAIT,EXTRACT -> "拆盒取货"; default -> "归还潜影盒"; };
-        if(key!=null) return (travel.moving()?"移动中":deposit?"存入中":"取出中")+"  "+moved+" / "+wanted;
+        if(key!=null) return (travel.moving() || walk.moving()?"移动中":deposit?"存入中":"取出中")+"  "+moved+" / "+wanted;
         return note;
     }
     List<StoreCache.Barrel> barrels() {

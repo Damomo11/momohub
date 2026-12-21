@@ -15,6 +15,7 @@ final class BoxTransfer {
     Phase phase=Phase.OPEN;
     int extracted,wait;
     String error="";
+    AbstractContainerMenu clickMenu;
     private ItemStack returned;
 
     private BoxTransfer(Stock key,int slot,int source,ItemStack stack,int have,int amount) {
@@ -42,22 +43,25 @@ final class BoxTransfer {
         }
         return null;
     }
-    boolean open(Minecraft client) {
+    boolean open(Minecraft client,AbstractContainerMenu menu) {
         var inv=client.player.getInventory();
-        var menu=client.player.inventoryMenu;
         int i=menu.findSlot(inv,playerSlot).orElse(-1);
-        if(i<0 || !menu.getCarried().isEmpty() || !ItemStack.isSameItemSameComponents(inv.getItem(playerSlot),box)) return false;
+        if(client.player.containerMenu!=menu || i<0 || !menu.getCarried().isEmpty()
+            || !ItemStack.isSameItemSameComponents(inv.getItem(playerSlot),box)) return false;
+        clickMenu=menu;
         phase=Phase.WAIT;
         click(client,menu,i,1);
         return true;
     }
-    void rollbackClick(Minecraft client) {
+    boolean rollbackClick(Minecraft client) {
         var player=client.player;
-        if(player==null || phase!=Phase.WAIT || player.containerMenu!=player.inventoryMenu) return;
+        if(player==null || phase!=Phase.WAIT) return false;
         var inv=player.getInventory();
-        var menu=player.inventoryMenu;
+        var menu=player.containerMenu;
+        if(menu!=clickMenu && menu!=player.inventoryMenu) return false;
         if(inv.getItem(playerSlot).isEmpty() && ItemStack.isSameItemSameComponents(menu.getCarried(),box))
             menu.findSlot(inv,playerSlot).ifPresent(i->click(client,menu,i,0));
+        return menu.getCarried().isEmpty() && ItemStack.isSameItemSameComponents(inv.getItem(playerSlot),box);
     }
     boolean extract(Minecraft client,AbstractContainerMenu menu) {
         if(!menu.getCarried().isEmpty() || item.count(Stock.read(menu))!=initial-extracted) {
