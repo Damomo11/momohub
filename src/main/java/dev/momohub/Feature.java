@@ -21,7 +21,8 @@ public record Feature(String id, String name, Group group, String keywords, int 
         new Feature("vault", "宝库追踪", Group.EXPLORE, "不祥宝库 普通宝库 baokuzhuizong bkbkzz bkzz ominous vault normal", 0x54DCE6),
         new Feature("crossbow", "自动弩", Group.AUTOMATION, "zidongnu zdn crossbow", 0xFFBF64),
         new Feature("reply", "自动回复", Group.AUTOMATION, "基于按钮命令的自动回复 anniu mingling zidonghuifu zdhf command reply", 0xFB8BAF),
-        new Feature("soul", "灵魂出窍加强", Group.EXPLORE, "linghunchuqiaojiaqiang lhcqjq freecam camera", 0x9C9BFF)
+        new Feature("soul", "灵魂出窍加强", Group.EXPLORE, "linghunchuqiaojiaqiang lhcqjq freecam camera", 0x9C9BFF),
+        new Feature("store", "木桶仓库", Group.ASSIST, "全物品 存取 库存 mutongcangku mtck store barrel servux", 0xEDAB56)
     );
 
     public boolean toggleOnly() { return this==SHULKER; }

@@ -4,6 +4,9 @@ import dev.momohub.ghast.runtime.FlightClient;
 import dev.momohub.trade.runtime.TradeClient;
 import dev.momohub.vault.runtime.VaultClient;
 import dev.momohub.ui.HubScreen;
+import dev.momohub.store.runtime.StoreClient;
+import com.mojang.brigadier.arguments.IntegerArgumentType;
+import com.mojang.brigadier.builder.RequiredArgumentBuilder;
 import dev.momohub.ui.Art;
 import dev.momohub.reply.runtime.ReplyClient;
 import dev.momohub.soul.SoulEngine;
@@ -46,6 +49,7 @@ public final class MomoHub implements ClientModInitializer {
         FlightClient.configure(settings);
         TradeClient.configure(settings);
         VaultClient.configure(settings);
+        StoreClient.configure(settings,loader.getConfigDir().resolve("momohub-store"));
         var carpet=new CarpetSession(settings,loader);
         var origin=loader.getModContainer("momohub").orElseThrow().getOrigin();
         var paths=origin.getKind()==net.fabricmc.loader.api.metadata.ModOrigin.Kind.PATH?origin.getPaths():java.util.List.<java.nio.file.Path>of();
@@ -108,7 +112,12 @@ public final class MomoHub implements ClientModInitializer {
     }
 
     static <S> void register(com.mojang.brigadier.CommandDispatcher<S> dispatcher,Runnable open) {
-        dispatcher.register(LiteralArgumentBuilder.<S>literal("momohub").executes(ctx->{
+        var sync=LiteralArgumentBuilder.<S>literal("sync")
+            .executes(ctx->StoreClient.sync(settings.store.radius))
+            .then(RequiredArgumentBuilder.<S,Integer>argument("radius",IntegerArgumentType.integer(1,128))
+                .executes(ctx->StoreClient.sync(IntegerArgumentType.getInteger(ctx,"radius"))));
+        dispatcher.register(LiteralArgumentBuilder.<S>literal("momohub")
+            .then(LiteralArgumentBuilder.<S>literal("store").then(sync)).executes(ctx->{
             open.run();
             return 1;
         }));

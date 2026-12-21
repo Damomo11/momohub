@@ -5,6 +5,7 @@ MomoHub is a Fabric mod that brings automation and gameplay utilities into one i
 ## Features
 
 - Inventory and crossbow utilities
+- Searchable barrel storage with shulker box support
 - Carpet map printing and villager trading
 - Vault tracking, free camera, and Happy Ghast controls
 - Rule-based automatic replies, configurable shortcuts, and update checks

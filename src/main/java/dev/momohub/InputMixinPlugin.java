@@ -16,7 +16,9 @@ public final class InputMixinPlugin implements IMixinConfigPlugin {
     }
 
     static List<String> select(String game, boolean client) {
-        return client ? List.of(VersionAdapter.variant(game) + "KeyboardMixin",VersionAdapter.variant(game) + "CrossbowMixin", VersionAdapter.variant(game) + "RefillScreenMixin") : List.of();
+        String prefix=VersionAdapter.variant(game);
+        return client ? List.of(prefix+"KeyboardMixin",prefix+"CrossbowMixin",prefix+"RefillScreenMixin",
+            prefix+"StorePacketMixin",prefix+"StoreChannelMixin") : List.of();
     }
 
     @Override public void onLoad(String pkg) {}

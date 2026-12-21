@@ -8,7 +8,7 @@ import fi.dy.masa.malilib.util.data.tag.BaseData;
 import fi.dy.masa.malilib.util.data.tag.CompoundData;
 import fi.dy.masa.malilib.util.data.tag.converter.DataConverterNbt;
 import fi.dy.masa.malilib.util.data.tag.util.DataByteBufUtils;
-import fi.dy.masa.malilib.util.data.tag.util.DataFileUtils;
+import dev.momohub.network.ServuxNbt;
 import io.netty.buffer.ByteBuf;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.fabricmc.fabric.api.networking.v1.PayloadTypeRegistry;
@@ -26,16 +26,12 @@ import net.minecraft.world.level.block.entity.BlockEntity;
 import org.apache.commons.lang3.tuple.Pair;
 import org.jetbrains.annotations.Nullable;
 
-import java.io.ByteArrayInputStream;
-import java.io.DataInputStream;
 import java.io.IOException;
-import java.io.InputStream;
 import java.lang.reflect.Constructor;
 import java.lang.reflect.Method;
 import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
-import java.util.zip.GZIPInputStream;
 
 /**
  * Client for Servux {@code servux:entity_data} Protocol v2 (and MiniHUD/Litematica fallback)
@@ -51,8 +47,6 @@ public final class ServuxBlockEntityClient {
     private static final int PACKET_S2C_BLOCK_NBT_RESPONSE_SIMPLE = 5;
 
     private static final int MAX_METADATA_BYTES = 16 * 1024;
-    private static final int MAX_WIRE_BYTES = 1024 * 1024;
-    private static final int MAX_NBT_BYTES = 4 * 1024 * 1024;
     private static final long REQUEST_TIMEOUT_MS = 2000L;
 
     private static final Map<BlockPos, CompoundTag> CACHE = new ConcurrentHashMap<>();
@@ -504,7 +498,7 @@ public final class ServuxBlockEntityClient {
             try {
                 if (buf.readableBytes() >= 4) {
                     int size = buf.readInt();
-                    if (size > 0 && size <= MAX_WIRE_BYTES && size == buf.readableBytes()) {
+                    if (size > 0 && size <= ServuxNbt.MAX_WIRE_BYTES && size == buf.readableBytes()) {
                         byte[] data = new byte[size];
                         buf.readBytes(data);
                         return decodeNbtStream(data);
@@ -526,24 +520,12 @@ public final class ServuxBlockEntityClient {
         }
 
         private static @Nullable CompoundTag decodeNbtStream(byte[] data) {
-            try (ByteArrayInputStream bytes = new ByteArrayInputStream(data);
-                 InputStream decompressed = decompress(bytes, data);
-                 DataInputStream input = new DataInputStream(decompressed)) {
-                BaseData parsed = DataFileUtils.readFromNbtStream(input, MAX_NBT_BYTES);
-                if (parsed instanceof CompoundData compoundData) {
-                    return DataConverterNbt.toVanillaCompound(compoundData);
-                }
+            try {
+                return ServuxNbt.decode(data);
             } catch (IOException | RuntimeException e) {
                 SoulOutPlus.LOGGER.debug("Discarding invalid Servux block NBT response", e);
             }
             return null;
-        }
-
-        private static InputStream decompress(ByteArrayInputStream bytes, byte[] data) throws IOException {
-            if (data.length > 1 && data[0] == 0x1f && (data[1] & 0xff) == 0x8b) {
-                return new GZIPInputStream(bytes);
-            }
-            return bytes;
         }
 
         private static @Nullable CompoundTag readLegacyData(ByteBuf buf) {

@@ -30,12 +30,15 @@ subprojects { variant ->
         from(rootProject.file('src/main/java')) {
             include '**/IslandScreen.java','**/MomoHub.java','**/GhastServer.java','**/ModMenuBridge.java','**/HubScreen.java','**/Keys.java'
             include '**/crossbow/runtime/*.java','**/reply/runtime/*.java'
+            include '**/store/runtime/*.java'
+            if(legacyBuild) include '**/network/ServuxNbt.java'
             include '**/shulker/*.java','**/mixin/*.java','**/ghast/runtime/*.java','**/trade/runtime/*.java','**/vault/runtime/*.java'
             filteringCharset='UTF-8'
             filter { String s ->
                 s=s.replace('package dev.momohub;', "package dev.momohub.${suffix}; import dev.momohub.*;")
                    .replace('dev.momohub.crossbow.runtime', "dev.momohub.$suffix"+'.crossbow.runtime')
                    .replace('dev.momohub.reply.runtime', "dev.momohub.$suffix"+'.reply.runtime')
+                   .replace('dev.momohub.store.runtime', "dev.momohub.$suffix"+'.store.runtime')
                    .replace('dev.momohub.shulker.', "dev.momohub.${suffix}.shulker.")
                    .replace('package dev.momohub.shulker;', "package dev.momohub.${suffix}.shulker;")
                    .replace('dev.momohub.ghast.runtime.', "dev.momohub.${suffix}.ghast.runtime.")
@@ -51,10 +54,16 @@ subprojects { variant ->
                    .replace('import dev.momohub.ui.HubScreen;', "import dev.momohub.${suffix}.ui.HubScreen;")
                    .replace('import dev.momohub.Keys;', "import dev.momohub.${suffix}.Keys;")
                 if(legacyBuild) {
+                    s=s.replace('dev.momohub.network', 'dev.momohub.legacy.network')
                     if(s.contains('// modern-ime')) return null
                     s=s.replace('// legacy-ime: ', '')
                     // 1.21.11 names: payload registry entry, overlay message and render state package.
                     s=s.replace('PayloadTypeRegistry.serverboundPlay()','PayloadTypeRegistry.playC2S()')
+                       .replace('PayloadTypeRegistry.clientboundPlay()','PayloadTypeRegistry.playS2C()')
+                       .replace('g.item(', 'g.renderItem(')
+                       .replace('g.itemDecorations(', 'g.renderItemDecorations(')
+                       .replace('c.nonEmptyItemCopyStream()', 'c.nonEmptyStream()')
+                       .replace('g.text(font,', 'g.drawString(font,')
                        .replace('player.sendOverlayMessage(text);','player.displayClientMessage(text, true);')
                        .replace('method = {"tick", "sendChanges"}','method = "tick"')
                        .replace('net.minecraft.client.renderer.state.level.CameraRenderState',

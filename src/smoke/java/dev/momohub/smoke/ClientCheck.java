@@ -64,7 +64,7 @@ public final class ClientCheck implements ClientModInitializer {
                     if(ticks==25) click(screen,510,269);
                     if(ticks==36) click(screen,311,246);
                     if(ticks==54) click(screen,73,185);
-                    if(ticks==58) click(screen,546,527);
+                    if(ticks==58) click(screen,546,478);
                     if(ticks==65) click(screen,640,246);
                     if(ticks==81) click(screen,73,185);
                     if(ticks==85) click(screen,270,269);

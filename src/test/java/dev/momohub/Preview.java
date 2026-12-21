@@ -18,6 +18,10 @@ public final class Preview {
     public static void main(String[] args) throws Exception {
         Files.createDirectories(DIR);
         render("overview");
+        click(141,551);
+        render("store-settings");
+        HUB.escape();
+        HUB.paint(canvas);
         click(361,269);
         click(708,355);
         click(312,269);
@@ -40,7 +44,7 @@ public final class Preview {
         click(210,190);
         render("updates");
         click(435,112);
-        click(133,527);
+        click(133,478);
         render("detail");
         HUB.escape();
         HUB.paint(canvas);
@@ -96,7 +100,7 @@ public final class Preview {
         render("crossbow");
         HUB.escape();
         HUB.paint(canvas);
-        click(546,527);
+        click(546,478);
         render("soul");
         click(641,245);
         render("soul-keys");
@@ -107,7 +111,7 @@ public final class Preview {
         rule.regex="^/team invite ([A-Za-z0-9_]+)$";
         rule.replies.add("/team join $1");
         PREFS.replyOptions().rules.add(rule);
-        click(133,527);
+        click(133,478);
         render("reply");
         click(200,244);
         click(608,423);

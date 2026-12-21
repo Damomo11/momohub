@@ -40,6 +40,15 @@ public final class Preferences {
     public CrossbowOptions crossbow;
     public ReplyOptions reply;
     public SoulOptions soul;
+    public StoreOptions store = new StoreOptions();
+    public static final class StoreOptions {
+        public boolean servux=true, cushion, quickShulker, showBoxes=true, autoReach=true;
+        public int radius=32, reach=6, probeLimit=10;
+    }
+    public transient Runnable syncStore=()->{};
+    public transient Runnable buildStore=()->{};
+    public transient java.util.function.Supplier<String> storeReach=()->"进入世界后读取";
+    public transient java.util.function.Supplier<String> storePlan=()->"进入世界后计算";
     public final transient ReplyQueue queue=new ReplyQueue();
     public transient dev.momohub.plugin.Plugins plugins;
     public transient SoulEngine camera;
@@ -105,6 +114,7 @@ public final class Preferences {
         enabled.remove(id);
         shortcuts.remove(id);
         switch(id) {
+            case "store" -> store=new StoreOptions();
             case "soul" -> {
                 shortcuts.keySet().removeIf(k->k.startsWith("soul."));
                 if(camera!=null) camera.disconnect();
@@ -167,6 +177,10 @@ public final class Preferences {
             }
         }
         value.file = file;
+        if(value.store==null) value.store=new StoreOptions();
+        value.store.radius=Math.clamp(value.store.radius,1,128);
+        value.store.reach=Math.clamp(value.store.reach,1,64);
+        value.store.probeLimit=Math.clamp(value.store.probeLimit,2,64);
         value.enabled.remove("carpet");
         value.enabled.remove("soul");
         if(value.crossbow==null) value.enabled.remove("crossbow");

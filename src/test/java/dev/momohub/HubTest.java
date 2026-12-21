@@ -50,14 +50,15 @@ class HubTest {
         var view=new Hub(p,new Updates(null,null),()->{});
         view.paint(canvas);
         assertTrue(view.click(74,269,0));
-        assertTrue(view.drag(518,527));
+        assertTrue(view.drag(518,478));
         view.paint(canvas);
         assertEquals(Feature.ALL,p.ordered());
-        assertTrue(view.release(518,527,0));
+        assertTrue(view.release(518,478,0));
         view.paint(canvas);
         var saved=Preferences.load(config);
         assertEquals("soul",saved.ordered().getFirst().id());
-        assertEquals("shulker",saved.ordered().getLast().id());
+        assertEquals("shulker",saved.ordered().get(7).id());
+        assertEquals("store",saved.ordered().getLast().id());
         assertEquals("Ctrl+G",saved.shortcuts.get("shulker"));
         assertTrue(saved.enabled.contains("shulker") && saved.favorites.contains("shulker"));
         view.click(661,113,0);
@@ -119,7 +120,7 @@ class HubTest {
         Files.writeString(file,"{\"order\":[\"soul\",\"soul\",\"old\"],\"scale\":85}");
         var recovered=Preferences.load(file);
         assertEquals(85,recovered.scale);
-        assertEquals(8,recovered.ordered().size());
+        assertEquals(9,recovered.ordered().size());
         assertEquals("soul",recovered.ordered().getFirst().id());
         assertTrue(recovered.ordered().containsAll(Feature.ALL));
         Files.writeString(file,"{\"favorites\":[\"trade\"]}");
@@ -142,10 +143,10 @@ class HubTest {
         assertFalse(hub.needsPaint());
         assertTrue(prefs.shortcuts.isEmpty());
         assertTrue(prefs.enabled.isEmpty());
-        assertEquals(8,Feature.ALL.size());
-        for(int i=0;i<8;i++) {
+        assertEquals(9,Feature.ALL.size());
+        for(int i=0;i<Feature.ALL.size();i++) {
             String id=Feature.ALL.get(i).id();
-            int x=(i%2)*354, y=269+(i/2)*86;
+            int x=(i%2)*354, y=259+(i/2)*73;
             click(x+360,y);
             assertTrue(prefs.active(id));
             click(x+272,y);
@@ -209,7 +210,7 @@ class HubTest {
         click(620,476); click(404,346);
         assertEquals(2,prefs.size);
         click(435,113);
-        click(354,535);
+        click(354,481);
         assertTrue(prefs.enabled.contains("reply"));
     }
 
@@ -290,7 +291,7 @@ class HubTest {
 
     @Test void cameraUsesRealStateAndAuxiliaryHotkeys() {
         paint();
-        click(707,527);
+        click(707,478);
         assertFalse(prefs.active("soul"));
         var camera=new TestCamera();
         prefs.camera=camera;
@@ -310,7 +311,7 @@ class HubTest {
     }
 
     @Test void replyEditorSupportsCommandsOrderingAndDeletion() {
-        paint(); click(137,527);
+        paint(); click(137,478);
         click(658,312);
         var rules=prefs.replyOptions().rules;
         assertEquals(1,rules.size());
@@ -710,11 +711,50 @@ class HubTest {
         assertEquals("左Shift",Keys.combo(new KeyEvent(340,0,1)));
     }
 
+    @Test void storeConfigAndAction(@TempDir Path dir) {
+        var data=Preferences.load(dir.resolve("prefs.json"));
+        int[] runs={0};
+        data.syncStore=()->{assertEquals(45,data.store.radius); runs[0]++;};
+        var view=new Hub(data,new Updates(null,null),()->{});
+        assertFalse(data.active("store"));
+        assertTrue(data.store.servux);
+        assertFalse(data.store.cushion);
+        assertEquals(32,data.store.radius);
+        view.paint(canvas);
+        for(int[] point:new int[][]{{133,551},{707,312},{707,422},{347,477}}) {
+            assertTrue(view.click(point[0],point[1],0));
+            view.release(point[0],point[1],0);
+            view.paint(canvas);
+        }
+        assertEquals(1,data.store.radius);
+        assertTrue(view.scroll(357,477,1));
+        assertEquals(2,data.store.radius);
+        assertFalse(view.scroll(666,477,1));
+        view.paint(canvas);
+        assertTrue(view.click(552,477,0));
+        view.release(552,477,0);
+        view.type("45");
+        view.paint(canvas);
+        assertTrue(view.click(666,477,0));
+        view.release(666,477,0);
+        assertEquals(1,runs[0]);
+        var saved=Preferences.load(dir.resolve("prefs.json"));
+        assertEquals(45,saved.store.radius);
+        assertFalse(saved.store.servux);
+        assertTrue(saved.store.cushion);
+        saved.resetModule("store");
+        assertTrue(saved.store.servux);
+        assertFalse(saved.store.cushion);
+    }
+
     @Test void clientCommandRequestsMenuOnce() throws Exception {
         var dispatcher=new com.mojang.brigadier.CommandDispatcher<Object>();
         int[] count={0};
         MomoHub.register(dispatcher,()->count[0]++);
         assertEquals(1,dispatcher.execute("momohub",new Object()));
         assertEquals(1,count[0]);
+        assertTrue(dispatcher.parse("momohub store sync 128",new Object()).getExceptions().isEmpty());
+        assertThrows(com.mojang.brigadier.exceptions.CommandSyntaxException.class,
+            ()->dispatcher.execute("momohub store sync 129",new Object()));
     }
 }

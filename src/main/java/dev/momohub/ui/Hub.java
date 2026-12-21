@@ -120,6 +120,22 @@ public final class Hub {
             case "soul" -> SoulForm.create(p.soulOptions());
             case "crossbow" -> CrossbowForm.create(p.crossbowOptions());
             case "reply" -> ReplyForm.create(p);
+            case "store" -> new ConfigForm(List.of(
+                new Section("仓库",List.of(
+                    new Toggle("Servux 同步",()->p.store.servux,v->p.store.servux=v),
+                    new Toggle("快捷潜影盒",()->p.store.quickShulker,v->p.store.quickShulker=v),
+                    new Toggle("坐垫 / 地毯移动",()->p.store.cushion,v->p.store.cushion=v),
+                    new Numeric("同步半径","格",1,128,1,true,()->p.store.radius,v->p.store.radius=v,
+                        new Action("开始同步",p.syncStore)),
+                    new Actions("右键已扫描的木桶，自动打开库存页面",List.of()))),
+                new Section("交互距离",()->List.of(
+                    new Toggle("自动读取 · "+p.storeReach.get(),()->p.store.autoReach,v->p.store.autoReach=v),
+                    new Numeric("手动距离","格",1,64,1,true,()->p.store.reach,v->{p.store.reach=v;p.store.autoReach=false;}))),
+                new Section("示例建造",()->List.of(
+                    new Numeric("试放上限","格",2,64,1,true,()->p.store.probeLimit,v->p.store.probeLimit=v),
+                    new Actions("竖直圆环 · "+p.storePlan.get(),List.of(new Action("开始建造",p.buildStore))),
+                    new Actions("站在圆心，面朝通道方向，移动或打开菜单停止",List.of()))),
+                new Section("按键",List.of(new Key("启动或停止","store")))));
             default -> throw new IllegalArgumentException(id);
         };
     }
@@ -258,6 +274,10 @@ public final class Hub {
     private static final int ROW_W=341, COL=354;
 
     private Rectangle slot(int i) {
+        if(shown.size()>8) {
+            int height=70+3*prefs.size;
+            return new Rectangle(52+(i%2)*COL,405+(i/2-2)*height-height/2,ROW_W,height);
+        }
         int h=80+6*prefs.size;
         return new Rectangle(52+(i%2)*COL,398+(i/2-2)*h,ROW_W,h);
     }
@@ -808,16 +828,22 @@ public final class Hub {
             resetButton(p,key.binding(),698,y);
         } else if(row instanceof Numeric n) {
             if(n.slider()) {
-                boolean hot=target(id+"slider",461,y-20,146,40,()->{
+                int x=n.sliderX();
+                boolean hot=target(id+"slider",x,y-20,146,40,()->{
                     if(clickX==null) startInput(id,n,n.text());
                     else { slider=n; setSlider(clickX); }
                 });
                 int fill=(int)Math.round(146*(n.get().getAsInt()-n.min())/(double)(n.max()-n.min()));
-                p.fill(round(461,y-3,146,6,3),alpha(ON,48));
-                if(fill>0) p.fill(round(461,y-3,fill,6,3),ON);
-                p.fill(oval(454+fill,y-7,14,14),hot?ON:ACCENT);
+                p.fill(round(x,y-3,146,6,3),alpha(ON,48));
+                if(fill>0) p.fill(round(x,y-3,fill,6,3),ON);
+                p.fill(oval(x-7+fill,y-7,14,14),hot?ON:ACCENT);
             }
-            field(p,id,n,n.text(),n.unit(),620,y,102);
+            field(p,id,n,n.text(),n.unit(),n.fieldX(),y,102);
+            if(n.action()!=null) {
+                boolean hot=target(id+"action",620,y-18,102,36,()->{ n.action().run().run(); save(); });
+                p.fill(round(620,y-18,102,36,10),hot?ON:ACCENT);
+                p.center(n.action().title(),671,y,17,0xFFFFFF);
+            }
         } else if(row instanceof Choice choice) {
             configButton(p,id,507,y-18,215,choice.labels().get(choice.get().getAsInt()),()->edit(choice));
         } else if(row instanceof MultiChoice choice) {
@@ -868,7 +894,7 @@ public final class Hub {
         }
     }
     private void setSlider(int x) {
-        double ratio=Math.clamp((x-461)/146.0,0,1);
+        double ratio=Math.clamp((x-slider.sliderX())/146.0,0,1);
         slider.set().accept(slider.min()+(int)Math.round(ratio*(slider.max()-slider.min())));
         dirty=true;
     }
@@ -971,8 +997,9 @@ public final class Hub {
         } else return false;
         int i=(int)Math.round((y-start)/(double)gap);
         int index=i+(formFeature==null?0:formOffset);
-        if(i<0 || i>=5 || index>=rows.size() || Math.abs(y-start-i*gap)>24 || x<371 || x>736
-           || !(rows.get(index) instanceof Numeric n)) return false;
+        if(i<0 || i>=5 || index>=rows.size() || Math.abs(y-start-i*gap)>24
+           || !(rows.get(index) instanceof Numeric n)
+           || x<Math.min(371,n.sliderX()) || x>(n.action()==null?736:n.fieldX()+102)) return false;
         if(inline()) { commitEditor(); dirty=true; if(inline()) return true; }
         wheel+=amount;
         int step=(int)wheel;

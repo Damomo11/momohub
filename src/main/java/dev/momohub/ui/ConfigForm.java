@@ -42,7 +42,13 @@ public record ConfigForm(List<Section> sections) {
     public record Toggle(String label,BooleanSupplier get,Consumer<Boolean> set) implements Row {}
     public record Key(String label,String binding) implements Row {}
     public record Numeric(String label,String unit,int min,int max,int perUnit,boolean slider,
-                          IntSupplier get,IntConsumer set) implements Row {
+                          IntSupplier get,IntConsumer set,Action action) implements Row {
+        public Numeric(String label,String unit,int min,int max,int perUnit,boolean slider,
+                       IntSupplier get,IntConsumer set) {
+            this(label,unit,min,max,perUnit,slider,get,set,null);
+        }
+        int sliderX() { return action==null?461:347; }
+        int fieldX() { return sliderX()+159; }
         public Numeric {
             if(perUnit<1 || min>=max) throw new IllegalArgumentException("Invalid numeric range or scale");
         }
