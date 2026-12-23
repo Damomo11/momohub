@@ -106,16 +106,9 @@ public final class Preview {
         render("soul-keys");
         HUB.escape();
         HUB.paint(canvas);
-        var rule=new dev.momohub.reply.ReplyRule();
-        rule.name="组队邀请";
-        rule.regex="^/team invite ([A-Za-z0-9_]+)$";
-        rule.replies.add("/team join $1");
-        PREFS.replyOptions().rules.add(rule);
         click(133,478);
         render("reply");
-        click(200,244);
-        click(608,423);
-        HUB.type("/team invite Momo");
+        click(608,532);
         render("reply-preview");
         if(args.length>0 && args[0].equals("icon"))
             ImageIO.write(Art.icon(),"png",Path.of("src/main/resources/assets/momohub/icon.png").toFile());

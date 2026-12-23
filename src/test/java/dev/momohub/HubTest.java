@@ -16,7 +16,8 @@ import static org.junit.jupiter.api.Assertions.*;
 class HubTest {
     private final Preferences prefs=new Preferences();
     private boolean closed;
-    private final Hub hub=new Hub(prefs,new Updates(null,null),()->closed=true);
+    private final java.util.List<String> copied=new java.util.ArrayList<>();
+    private final Hub hub=new Hub(prefs,new Updates(null,null),()->closed=true,copied::add);
     private final BufferedImage canvas=new BufferedImage(560,371,BufferedImage.TYPE_INT_ARGB);
     private void paint() { hub.paint(canvas); }
     private void click(int x,int y) { assertTrue(hub.click(x,y,0),x+","+y); hub.release(x,y,0); paint(); }
@@ -312,29 +313,75 @@ class HubTest {
 
     @Test void replyEditorSupportsCommandsOrderingAndDeletion() {
         paint(); click(137,478);
-        click(658,312);
         var rules=prefs.replyOptions().rules;
         assertEquals(1,rules.size());
+        assertEquals("example",rules.getFirst().name);
+        click(610,532);
+        assertEquals("hello Alex",hub.inputText());
+        hub.type("hello Steve");
+        assertEquals("hello Steve",hub.inputText());
+        hub.escape(); paint();
+        click(556,312);
+        assertEquals(2,rules.size());
+        click(560,367); hub.selectAll(); hub.type("组队"); hub.enter(); paint();
+        click(490,312);
+        assertEquals("组队",rules.getFirst().name);
+        click(680,422);
+        assertFalse(rules.getFirst().enabled);
+        click(680,422);
+        assertTrue(rules.getFirst().enabled);
         click(560,477); hub.type("["); hub.enter(); paint();
         assertTrue(hub.typing());
         hub.selectAll(); hub.type("^/team (.+)$"); hub.enter(); paint();
         assertEquals("^/team (.+)$",rules.getFirst().regex);
-        click(610,532); hub.type("/join $1"); hub.enter(); paint();
+        click(380,532); hub.type("/join $1"); hub.enter(); paint();
         assertEquals(java.util.List.of("/join $1"),rules.getFirst().replies);
         hub.escape(); paint();
-        click(207,245); click(560,423);
+        click(610,532);
+        assertEquals("",hub.inputText());
         hub.type("/team Alex"); paint();
         assertTrue(hub.typing());
         hub.escape(); paint();
-        click(556,477);
+        click(666,312);
         assertEquals(2,rules.size());
-        click(440,477);
-        assertEquals("规则 2",rules.getFirst().name);
-        click(666,477);
-        assertEquals(2,rules.size());
-        click(666,477);
+        click(666,312);
         assertEquals(1,rules.size());
-        assertEquals("规则 1",rules.getFirst().name);
+        assertEquals("example",rules.getFirst().name);
+        click(666,312); click(666,312);
+        assertTrue(rules.isEmpty());
+        click(556,312);
+        assertEquals(1,rules.size());
+        assertEquals("example",rules.getFirst().name);
+    }
+
+    @Test void settingsCopyProjectAndIssueLinks() {
+        paint(); click(671,112);
+        click(523,190);
+        click(210,190);
+        click(671,190);
+        String project="https://github.com/"+BuildInfo.CURRENT.repository();
+        assertEquals(java.util.List.of(project,project+"/issues/new"),copied);
+        click(660,417);
+        assertFalse(prefs.automatic);
+    }
+
+    @Test void resettingOneRuleControlLeavesItsNeighborAlone() {
+        paint(); click(137,478);
+        var rule=prefs.replyOptions().rules.getFirst();
+        click(680,422);
+        assertTrue(hub.click(680,422,1)); paint(); click(650,442);
+        assertTrue(rule.enabled);
+        assertEquals(dev.momohub.reply.RuleMatchMode.MESSAGE,rule.matchMode);
+        click(680,422);
+        assertTrue(hub.click(320,422,1)); paint(); click(370,442);
+        assertFalse(rule.enabled);
+        assertEquals(dev.momohub.reply.RuleMatchMode.BUTTON_COMMAND,rule.matchMode);
+        assertFalse(hub.click(610,532,1));
+        assertTrue(hub.click(320,532,1)); paint(); click(370,552);
+        assertEquals(java.util.List.of("hi $1"),rule.replies);
+        click(370,552);
+        assertTrue(rule.replies.isEmpty());
+        assertFalse(rule.regex.isEmpty());
     }
 
     @Test void ghastFormFollowsConfigDesign(@TempDir Path dir) throws Exception {
@@ -679,8 +726,8 @@ class HubTest {
     @Test void preferencesRoundTripAndRecover(@TempDir Path dir) throws Exception {
         Path config=dir.resolve("config/momohub.json");
         Preferences p=Preferences.load(config);
-        assertFalse(p.automatic);
-        p.automatic=true;
+        assertTrue(p.automatic);
+        p.automatic=false;
         p.scale=85; p.size=0;
         p.shortcuts.put("hub","Ctrl+G");
         p.toggle("trade");
@@ -688,7 +735,7 @@ class HubTest {
         p.favorites.add("vault");
         assertTrue(p.save());
         Preferences loaded=Preferences.load(config);
-        assertTrue(loaded.automatic);
+        assertFalse(loaded.automatic);
         assertEquals(85,loaded.scale);
         assertEquals(0,loaded.size);
         assertEquals(p.shortcuts,loaded.shortcuts);
@@ -697,7 +744,7 @@ class HubTest {
         assertEquals(p.favorites,loaded.favorites);
         Files.writeString(config,"{bad");
         Preferences recovered=Preferences.load(config);
-        assertFalse(recovered.automatic);
+        assertTrue(recovered.automatic);
         assertTrue(recovered.save());
         try(var files=Files.list(config.getParent())) { assertEquals(2,files.count()); }
     }

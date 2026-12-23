@@ -6,7 +6,7 @@ import java.util.List;
 public final class ReplyOptions {
 
     public int replyDelayMs = 500;
-    public List<ReplyRule> rules = new ArrayList<>();
+    public List<ReplyRule> rules = new ArrayList<>(List.of(ReplyRule.example()));
 
     public void normalize() {
         replyDelayMs = Math.max(0, Math.min(5000, replyDelayMs));

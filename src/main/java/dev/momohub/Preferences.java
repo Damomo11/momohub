@@ -25,7 +25,7 @@ public final class Preferences {
     private static final Gson JSON = new GsonBuilder().setPrettyPrinting().create();
     private transient Path file;
     private transient boolean invalid;
-    public boolean automatic;
+    public boolean automatic=true;
     public int mirror;
     public Set<String> favorites = new LinkedHashSet<>();
     public java.util.concurrent.CopyOnWriteArraySet<String> enabled = new java.util.concurrent.CopyOnWriteArraySet<>();

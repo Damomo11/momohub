@@ -33,12 +33,15 @@ public record ConfigForm(List<Section> sections) {
         }
         public List<Row> rows() { return source.get(); }
     }
-    public sealed interface Row permits Toggle,Numeric,Key,Choice,MultiChoice,TextList,Text,Actions,Trial {
+    public sealed interface Row permits Toggle,Numeric,Key,Choice,MultiChoice,TextList,Text,Actions,Trial,Pair {
         String label();
+    }
+    public record Pair(Row left,Row right) implements Row {
+        public String label() { return left.label(); }
     }
     public record Action(String title,Runnable run) {}
     public record Actions(String label,List<Action> buttons) implements Row {}
-    public record Trial(String label,java.util.function.Function<String,List<String>> preview) implements Row {}
+    public record Trial(String label,Supplier<String> sample,java.util.function.Function<String,List<String>> preview) implements Row {}
     public record Toggle(String label,BooleanSupplier get,Consumer<Boolean> set) implements Row {}
     public record Key(String label,String binding) implements Row {}
     public record Numeric(String label,String unit,int min,int max,int perUnit,boolean slider,

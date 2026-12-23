@@ -44,6 +44,32 @@ class ModuleTest {
         return rule;
     }
 
+    @Test void exampleCapturesChatAndRespectsDeletion(@TempDir Path dir) throws Exception {
+        var file=dir.resolve("momohub.json");
+        var p=Preferences.load(file);
+        assertFalse(p.active("reply"));
+        assertEquals(1,p.reply.rules.size());
+        var example=p.reply.rules.getFirst();
+        assertEquals("example",example.name);
+        assertEquals(RuleMatchMode.MESSAGE,example.matchMode);
+        assertEquals(List.of("hi 小明"),ReplyQueue.expand(example,"hello 小明"));
+        assertTrue(ReplyQueue.expand(example,"hello").isEmpty());
+        assertTrue(ReplyQueue.expand(example,"sayhello Alex").isEmpty());
+        var session=new Object();
+        var sent=new ArrayList<String>();
+        p.toggle("reply");
+        p.queue.accept(session,p.reply,List.of(),"<Steve> hello Alex",0);
+        p.queue.tick(session,p.reply,500,sent::add);
+        assertEquals(List.of("hi Alex"),sent);
+        p.reply.rules.clear();
+        assertTrue(p.save());
+        var loaded=Preferences.load(file);
+        assertTrue(loaded.reply.rules.isEmpty());
+        loaded.resetModule("reply");
+        assertEquals("example",loaded.reply.rules.getFirst().name);
+        assertFalse(loaded.active("reply"));
+    }
+
     @Test void buttonPriorityDelayAndOrderedReplies() {
         var options=new ReplyOptions();
         options.rules.add(rule(RuleMatchMode.MESSAGE,"go","fallback"));
@@ -106,6 +132,7 @@ class ModuleTest {
         assertEquals(Set.of("shulker"),p.enabled);
         assertEquals("Ctrl+G",p.shortcuts.get("soul.snap"));
         assertEquals(700,p.reply.replyDelayMs);
+        assertEquals(1,p.reply.rules.size());
         var r=p.reply.rules.getFirst();
         assertEquals(List.of("welcome Momo"),ReplyQueue.expand(r,"hi Momo"));
         p.toggle("reply");

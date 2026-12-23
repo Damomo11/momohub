@@ -7,6 +7,7 @@ import java.util.regex.Pattern;
 import java.util.regex.PatternSyntaxException;
 
 public final class ReplyRule {
+    public static final String EXAMPLE_REGEX = "\\bhello (.+)";
     public String id = UUID.randomUUID().toString();
     public String name = "";
     public boolean enabled = true;
@@ -18,6 +19,15 @@ public final class ReplyRule {
     private transient String compiledSource;
 
     public ReplyRule() {}
+
+    public static ReplyRule example() {
+        var rule = new ReplyRule();
+        rule.name = "example";
+        rule.matchMode = RuleMatchMode.MESSAGE;
+        rule.regex = EXAMPLE_REGEX;
+        rule.replies.add("hi $1");
+        return rule;
+    }
 
     public ReplyRule(ReplyRule source) {
         this.id = source.id;

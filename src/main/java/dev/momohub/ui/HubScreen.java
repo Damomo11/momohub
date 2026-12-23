@@ -40,7 +40,7 @@ public final class HubScreen extends Screen {
         super(Component.literal("MomoHub"));
         this.parent=parent;
         this.prefs=prefs;
-        hub=new Hub(prefs,updates,this::onClose);
+        hub=new Hub(prefs,updates,this::onClose,text->minecraft.keyboardHandler.setClipboard(text));
         // legacy-ime: hub.enableSystemInput(this::systemInput);
     }
 
