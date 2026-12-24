@@ -34,6 +34,12 @@ public final class VaultGeometry {
         return dx * dx + dy * dy + dz * dz <= rangeBlocks * rangeBlocks;
     }
 
+    public static boolean inHorizontalRange(VaultKey key,double x,double z,int radius) {
+        double dx=key.x()+0.5-x;
+        double dz=key.z()+0.5-z;
+        return dx*dx+dz*dz<=(double)radius*radius;
+    }
+
     /** Liang-Barsky clipping. Returns {x1, y1, x2, y2} or null when fully outside. */
     public static float[] clip(float x1, float y1, float x2, float y2,
                                float minX, float minY, float maxX, float maxY) {

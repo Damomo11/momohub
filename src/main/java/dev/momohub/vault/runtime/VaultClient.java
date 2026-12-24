@@ -49,6 +49,7 @@ public final class VaultClient {
     private static final int REFRESH_CHECK_TICKS = 20 * 30;
     private static final float LINE_WIDTH = 2.0F;
     private static final float BOX_EXPAND = 0.015F;
+    private static final double NEAR_DEPTH = 0.05;
     private static final Identifier OVERLAY_ID = Identifier.fromNamespaceAndPath("momohub", "vault_overlay");
 
     private static Preferences prefs;
@@ -59,12 +60,12 @@ public final class VaultClient {
     private static final Map<BlockPos, Tracked> loaded=new HashMap<>();
     record Tracked(VaultBlockEntity entity,VaultKey key) {}
     private static final VaultAutomation automation=new VaultAutomation();
-    private static final Map<VaultKey,ScreenPoint> visible=new HashMap<>();
     private static final ExecutorService planner=Executors.newSingleThreadExecutor(
         Thread.ofPlatform().daemon().priority(Thread.MIN_PRIORITY).name("MomoHub vault path").factory());
     private static VaultRoute planning;
     private static Future<?> search;
     private static List<VaultKey> route=List.of();
+    private static Vec3 routeOrigin=Vec3.ZERO;
     private static final Set<VaultKey> earlyClicks=new HashSet<>();
     private static ClientLevel indexedWorld;
     private static String server,dimension;
@@ -103,7 +104,6 @@ public final class VaultClient {
         if(indexedWorld==world) return;
         indexedWorld=world;
         loaded.clear();
-        visible.clear();
         clearPath();
         automation.reset();
         if(world!=null) {
@@ -128,10 +128,7 @@ public final class VaultClient {
 
     public static void tick(Minecraft client) {
         worldChanged(client.level);
-        if(!enabled() || client.player==null) {
-            visible.clear();
-            clearPath();
-        }
+        if(!enabled() || client.player==null) clearPath();
         if(client.level!=null && client.player!=null && --refreshTicks<=0) {
             refreshTicks=REFRESH_CHECK_TICKS;
             storage.applyRefresh(options(),server,dimension,System.currentTimeMillis());
@@ -154,13 +151,24 @@ public final class VaultClient {
     private static void calculatePath() {
         var client=Minecraft.getInstance();
         clearPath();
-        if(!enabled() || client.player==null || indexedWorld!=client.level || visible.isEmpty()) {
+        if(!enabled() || client.player==null || indexedWorld!=client.level) {
             client.gui.setOverlayMessage(Component.literal(
-                !enabled()?"请先开启宝库追踪":"当前画面没有宝库标记"),false);
+                !enabled()?"请先开启宝库追踪":"请先进入世界"),false);
             return;
         }
         var pos=client.player.position();
-        var snapshot=new VaultRoute(List.copyOf(visible.keySet()),pos.x,pos.y,pos.z);
+        VaultOptions config=options();
+        int radius=Math.clamp(config.pathRangeBlocks,1,VaultOptions.MAX_PATH_RANGE_BLOCKS);
+        var stops=loaded.values().stream()
+            .filter(target->VaultGeometry.inHorizontalRange(target.key(),pos.x,pos.z,radius))
+            .filter(target->showTarget(target,config))
+            .map(Tracked::key).toList();
+        if(stops.isEmpty()) {
+            client.gui.setOverlayMessage(Component.literal("水平半径 "+radius+" 格内没有符合条件的已加载宝库"),false);
+            return;
+        }
+        routeOrigin=pos;
+        var snapshot=new VaultRoute(stops,pos.x,pos.y,pos.z);
         planning=snapshot;
         search=planner.submit(()->{
             var result=snapshot.calculate(preview->client.execute(()->showPath(client,snapshot,preview,false)));
@@ -190,17 +198,22 @@ public final class VaultClient {
         if(route.contains(key)) {
             stopSearch();
             route=VaultRoute.without(route,key);
-        } else if(planning!=null && route.isEmpty() && visible.containsKey(key)) {
+        } else if(planning!=null && route.isEmpty() && planning.contains(key)) {
             earlyClicks.add(key);
         }
         storage.exclude(key, System.currentTimeMillis());
         return InteractionResult.PASS;
     }
 
+    private static boolean showTarget(Tracked target,VaultOptions config) {
+        return !target.entity().isRemoved()
+            && config.accepts(isOminous(target.entity().getBlockState()))
+            && (config.excludedMode!=VaultOptions.ExcludedMode.HIDE || !storage.isExcluded(target.key()));
+    }
+
     public static void renderHud(GuiGraphicsExtractor graphics, DeltaTracker delta) {
-        visible.clear();
         Minecraft client = Minecraft.getInstance();
-        if (prefs == null || client.player == null || client.level == null || !enabled() || loaded.isEmpty()) return;
+        if (client.player == null || client.level == null || !enabled() || (loaded.isEmpty() && route.isEmpty())) return;
         VaultOptions config = options();
         GameRenderer renderer = client.gameRenderer;
         Camera camera = renderer.getMainCamera();
@@ -219,12 +232,10 @@ public final class VaultClient {
 
         for (Tracked target : loaded.values()) {
             VaultKey key = target.key();
-            if (target.entity().isRemoved()) continue;
             if (!VaultGeometry.inRange(key, playerPos.getX(), playerPos.getY(), playerPos.getZ(), rangeBlocks)) continue;
+            if (!showTarget(target,config)) continue;
             boolean ominous=isOminous(target.entity().getBlockState());
-            if (!config.accepts(ominous)) continue;
             boolean excluded = storage.isExcluded(key);
-            if (excluded && config.excludedMode == VaultOptions.ExcludedMode.HIDE) continue;
             int color = VaultColors.opaque(excluded ? config.excludedColor
                 : ominous ? config.ominousColor : config.normalColor);
 
@@ -236,10 +247,8 @@ public final class VaultClient {
                 ScreenPoint center=project(renderer,cameraPos,forward,key.x()+0.5,key.y()+0.5,key.z()+0.5,width,height);
                 if(center==null) continue;
                 int cx=Math.round(center.x),cy=Math.round(center.y);
-                if(cx>-2 && cy>-2 && cx<width+2 && cy<height+2) {
+                if(cx>-2 && cy>-2 && cx<width+2 && cy<height+2)
                     graphics.fill(cx-2,cy-2,cx+2,cy+2,color);
-                    visible.put(key,center);
-                }
                 if(renderTracer) drawClippedLine(graphics,width*0.5F,height*0.5F,center.x,center.y,
                     LINE_WIDTH,tracerColor,width,height);
                 continue;
@@ -252,60 +261,70 @@ public final class VaultClient {
                     VaultGeometry.cornerZ(i, key.z(), BOX_EXPAND),
                     width, height);
             }
-            boolean drawn=false;
             for (int[] edge : VaultGeometry.BOX_EDGES) {
                 ScreenPoint a = corners[edge[0]];
                 ScreenPoint b = corners[edge[1]];
                 if (a == null || b == null) continue;
-                drawn |= drawClippedLine(graphics, a.x, a.y, b.x, b.y, LINE_WIDTH, color, width, height);
+                drawClippedLine(graphics, a.x, a.y, b.x, b.y, LINE_WIDTH, color, width, height);
             }
-            if (renderTracer || drawn) {
+            if (renderTracer) {
                 ScreenPoint center = project(renderer, cameraPos, forward,
                     key.x() + 0.5, key.y() + 0.5, key.z() + 0.5, width, height);
-                if (center==null) continue;
-                if (drawn) visible.put(key,center);
-                if (renderTracer) {
+                if (center!=null) {
                     drawClippedLine(graphics, width * 0.5F, height * 0.5F, center.x, center.y,
                         LINE_WIDTH, tracerColor, width, height);
                 }
             }
         }
-        if(!route.isEmpty()) {
-            Vec3 player=client.player.position();
-            ScreenPoint start=project(renderer,cameraPos,forward,player.x,player.y,player.z,width,height);
-            if(start==null || client.options.getCameraType().isFirstPerson())
-                start=new ScreenPoint(width*.5F,height*.5F);
-            for(var key:route) {
-                var end=visible.get(key);
-                if(end==null) continue;
-                drawClippedLine(graphics,start.x,start.y,end.x,end.y,LINE_WIDTH,
-                    VaultColors.opaque(VaultColors.CYAN),width,height);
-                start=end;
-            }
+        Vec3 start=routeOrigin;
+        for(var key:route) {
+            Vec3 end=new Vec3(key.x()+.5,key.y()+.5,key.z()+.5);
+            drawRouteSegment(graphics,renderer,cameraPos,forward,start,end,width,height);
+            start=end;
         }
+    }
+
+    private static void drawRouteSegment(GuiGraphicsExtractor graphics,GameRenderer renderer,Vec3 cameraPos,
+                                        Vector3f forward,Vec3 start,Vec3 end,int width,int height) {
+        double startDepth=depth(start,cameraPos,forward);
+        double endDepth=depth(end,cameraPos,forward);
+        if(startDepth<NEAR_DEPTH && endDepth<NEAR_DEPTH) return;
+        if(startDepth<NEAR_DEPTH) {
+            start=start.lerp(end,(NEAR_DEPTH-startDepth)/(endDepth-startDepth));
+        } else if(endDepth<NEAR_DEPTH) {
+            end=end.lerp(start,(NEAR_DEPTH-endDepth)/(startDepth-endDepth));
+        }
+        // Project both ends of the same world-space segment, even outside the viewport.
+        var a=toScreen(renderer.projectPointToScreen(start),width,height);
+        var b=toScreen(renderer.projectPointToScreen(end),width,height);
+        if(a!=null && b!=null)
+            drawClippedLine(graphics,a.x,a.y,b.x,b.y,LINE_WIDTH,VaultColors.opaque(VaultColors.CYAN),width,height);
+    }
+
+    private static double depth(Vec3 point,Vec3 cameraPos,Vector3f forward) {
+        return (point.x-cameraPos.x)*forward.x+(point.y-cameraPos.y)*forward.y+(point.z-cameraPos.z)*forward.z;
     }
 
     private static ScreenPoint project(GameRenderer renderer, Vec3 cameraPos, Vector3f forward,
                                        double worldX, double worldY, double worldZ, int width, int height) {
-        double dx = worldX - cameraPos.x;
-        double dy = worldY - cameraPos.y;
-        double dz = worldZ - cameraPos.z;
-        if (dx * forward.x + dy * forward.y + dz * forward.z <= 0.05) return null;
-        Vec3 ndc = renderer.projectPointToScreen(new Vec3(worldX, worldY, worldZ));
-        if (!Double.isFinite(ndc.x) || !Double.isFinite(ndc.y)) return null;
-        float nx = (float) Math.clamp(ndc.x, -32.0, 32.0);
-        float ny = (float) Math.clamp(ndc.y, -32.0, 32.0);
-        return new ScreenPoint((nx * 0.5F + 0.5F) * width, (0.5F - ny * 0.5F) * height);
+        var point=new Vec3(worldX,worldY,worldZ);
+        if(depth(point,cameraPos,forward)<=NEAR_DEPTH) return null;
+        return toScreen(renderer.projectPointToScreen(point),width,height);
     }
 
-    private static boolean drawClippedLine(GuiGraphicsExtractor graphics, float x1, float y1, float x2, float y2,
+    private static ScreenPoint toScreen(Vec3 ndc,int width,int height) {
+        if (!Double.isFinite(ndc.x) || !Double.isFinite(ndc.y)) return null;
+        return new ScreenPoint((float)((ndc.x*.5+.5)*width),(float)((.5-ndc.y*.5)*height));
+    }
+
+    private static void drawClippedLine(GuiGraphicsExtractor graphics, float x1, float y1, float x2, float y2,
                                         float thickness, int color, int width, int height) {
         float[] clipped = VaultGeometry.clip(x1, y1, x2, y2, 0.0F, 0.0F, width - 1.0F, height - 1.0F);
-        if (clipped == null) return false;
+        if (clipped == null) return;
         float dx = clipped[2] - clipped[0];
         float dy = clipped[3] - clipped[1];
         float length = (float) Math.sqrt(dx * dx + dy * dy);
-        if (length < 0.5F) return false;
+        if (length < 0.5F) return;
         var pose = graphics.pose();
         pose.pushMatrix();
         pose.translate(clipped[0], clipped[1]);
@@ -313,7 +332,6 @@ public final class VaultClient {
         int half = Math.max(1, Math.round(thickness * 0.5F));
         graphics.fill(0, -half, Math.max(1, (int) Math.ceil(length)), half, color);
         pose.popMatrix();
-        return true;
     }
 
     private static boolean shouldRenderTracer(Minecraft client, VaultOptions config) {

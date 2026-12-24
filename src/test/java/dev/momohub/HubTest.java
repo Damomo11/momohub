@@ -340,7 +340,7 @@ class HubTest {
     @Test void vaultAutomationForm() {
         paint();
         click(229,441);
-        click(532,245);
+        click(488,245);
         click(674,312);
         click(674,367);
         hub.type("8");
@@ -360,7 +360,7 @@ class HubTest {
 
     @Test void vaultTrashGroupsToggleIndependentlyAndScroll() {
         paint();
-        click(229,441); click(532,245); click(674,532);
+        click(229,441); click(488,245); click(674,532);
         var o=prefs.vaultOptions();
         assertEquals(3,hub.itemIcons().size());
         click(741,279); // collapsed 方块类
@@ -656,12 +656,24 @@ class HubTest {
         view.enter();
         view.paint(canvas);
         assertEquals(96,p.vault.rangeBlocks);
-        assertTrue(view.click(560,532,0));
-        view.release(560,532,0);
+        assertTrue(view.click(585,245,0));
+        view.release(585,245,0);
+        view.paint(canvas);
+        assertEquals(512,p.vault.pathRangeBlocks);
+        assertTrue(view.click(674,312,0));
+        view.release(674,312,0);
+        view.paint(canvas);
+        view.type("900");
+        view.enter();
+        view.paint(canvas);
+        assertEquals(640,p.vault.pathRangeBlocks);
+        assertEquals(640,Preferences.load(file).vault.pathRangeBlocks);
+        assertTrue(view.click(560,367,0));
+        view.release(560,367,0);
         view.paint(canvas);
         assertArrayEquals(new int[]{1,0},requests);
-        assertTrue(view.click(674,532,0));
-        view.release(674,532,0);
+        assertTrue(view.click(674,367,0));
+        view.release(674,367,0);
         view.paint(canvas);
         assertArrayEquals(new int[]{1,1},requests);
         // 追踪线：关闭开关，开启物品限制，编辑物品 ID 并校验非法输入。
@@ -690,8 +702,8 @@ class HubTest {
         assertEquals("minecraft:torch",p.vault.tracerItems.getLast());
         view.escape(); view.paint(canvas);
         // 已开启：模式切换为使用其他颜色，颜色改为青色。
-        assertTrue(view.click(318,245,0));
-        view.release(318,245,0);
+        assertTrue(view.click(294,245,0));
+        view.release(294,245,0);
         view.paint(canvas);
         assertTrue(view.click(600,312,0));
         view.release(600,312,0);
@@ -709,8 +721,8 @@ class HubTest {
         view.paint(canvas);
         assertEquals(VaultColors.CYAN,p.vault.excludedColor);
         // 刷新：启用定时刷新，刷新范围改为所有维度，冷却 120 秒，重置时刻 6 时。
-        assertTrue(view.click(425,245,0));
-        view.release(425,245,0);
+        assertTrue(view.click(391,245,0));
+        view.release(391,245,0);
         view.paint(canvas);
         assertTrue(view.click(674,312,0));
         view.release(674,312,0);
@@ -738,8 +750,8 @@ class HubTest {
         view.paint(canvas);
         assertEquals(6,p.vault.dailyResetHour);
         // 按键：录入快捷键。
-        assertTrue(view.click(641,245,0));
-        view.release(641,245,0);
+        assertTrue(view.click(682,245,0));
+        view.release(682,245,0);
         view.paint(canvas);
         assertTrue(view.click(575,312,0));
         view.release(575,312,0);

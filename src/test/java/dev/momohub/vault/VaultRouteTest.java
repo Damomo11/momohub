@@ -15,20 +15,29 @@ class VaultRouteTest {
         return new VaultKey("s","d",x,y,z);
     }
 
-    @Test void fixedSnapshotVisitsOnlyOriginalMarkersAndCanStartBeyondNearest() {
+    @Test void fixedSnapshotVisitsOnlyOriginalStopsAndCanStartBeyondNearest() {
         var a=key(0,-2,0);
         var b=key(0,1,0);
         var c=key(0,9,0);
-        var visible=new ArrayList<>(List.of(b,c,a));
-        var snapshot=new VaultRoute(visible,.5,.5,.5);
-        visible.clear();
-        visible.add(key(2,3,4));
+        var candidates=new ArrayList<>(List.of(b,c,a));
+        var snapshot=new VaultRoute(candidates,.5,.5,.5);
+        candidates.clear();
+        candidates.add(key(2,3,4));
         var order=snapshot.calculate();
         assertEquals(List.of(a,b,c),order);
         assertEquals(List.of(a,c),VaultRoute.without(order,b));
         assertEquals(List.of(b,c),VaultRoute.without(order,a));
-        assertEquals(order,VaultRoute.without(order,visible.getFirst()));
+        assertEquals(order,VaultRoute.without(order,candidates.getFirst()));
         assertEquals(List.of(),VaultRoute.without(List.of(a),a));
+    }
+
+    @Test void horizontalRadiusIncludesEveryDirectionAndIgnoresElevation() {
+        double x=100.5,z=-200.5;
+        assertTrue(VaultGeometry.inHorizontalRange(key(100,250,439),x,z,640));
+        assertTrue(VaultGeometry.inHorizontalRange(key(100,-60,-841),x,z,640));
+        assertTrue(VaultGeometry.inHorizontalRange(key(484,0,311),x,z,640));
+        assertFalse(VaultGeometry.inHorizontalRange(key(484,0,312),x,z,640));
+        assertFalse(VaultGeometry.inHorizontalRange(key(741,0,-201),x,z,640));
     }
 
     @Test void routeLengthMatchesAllPermutationsInThreeDimensions() {

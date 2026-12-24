@@ -11,7 +11,7 @@ public final class VaultRoute {
     private final double x,y,z;
 
     public VaultRoute(List<VaultKey> stops,double x,double y,double z) {
-        // Resolve equal-distance ties consistently even when the HUD map changes iteration order.
+        // Resolve equal-distance ties consistently across scans.
         this.stops=stops.stream().sorted(Comparator.comparingInt(VaultKey::x)
             .thenComparingInt(VaultKey::y).thenComparingInt(VaultKey::z)).toList();
         this.x=x;
@@ -21,6 +21,10 @@ public final class VaultRoute {
 
     public static List<VaultKey> without(List<VaultKey> order,VaultKey clicked) {
         return order.stream().filter(key->!key.equals(clicked)).toList();
+    }
+
+    public boolean contains(VaultKey key) {
+        return stops.contains(key);
     }
 
     public List<VaultKey> calculate() {
