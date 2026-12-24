@@ -11,6 +11,9 @@ import net.minecraft.world.item.enchantment.Enchantments;
 import net.minecraft.world.item.enchantment.ItemEnchantments;
 import java.util.List;
 import net.minecraft.SharedConstants;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.world.phys.Vec3;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.data.registries.VanillaRegistries;
@@ -72,6 +75,17 @@ class VaultAutomationTest {
     @Test void keyDependsOnVaultAndNotTracerItems() {
         assertSame(Items.TRIAL_KEY,VaultAutomation.requiredKey(false));
         assertSame(Items.OMINOUS_TRIAL_KEY,VaultAutomation.requiredKey(true));
+    }
+
+    @Test void hitTargetsVaultFaceDirectlyAndStopsAtReach() {
+        var pos=new BlockPos(-12,64,15);
+        var eye=new Vec3(-11.5,64.5,10.5);
+        var hit=VaultAutomation.vaultHit(eye,pos,4.5);
+        assertNotNull(hit);
+        assertEquals(pos,hit.getBlockPos());
+        assertEquals(Direction.NORTH,hit.getDirection());
+        assertEquals(new Vec3(-11.5,64.5,15),hit.getLocation());
+        assertNull(VaultAutomation.vaultHit(eye,pos,4.49));
     }
 
     @Test void onlyMatchingUnprotectedStacksAreDiscarded() {

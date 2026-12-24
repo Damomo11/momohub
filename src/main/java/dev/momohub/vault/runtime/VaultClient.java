@@ -5,9 +5,15 @@ import dev.momohub.vault.VaultColors;
 import dev.momohub.vault.VaultGeometry;
 import dev.momohub.vault.VaultKey;
 import dev.momohub.vault.VaultOptions;
+import dev.momohub.vault.VaultRoute;
 import dev.momohub.vault.VaultStorage;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientBlockEntityEvents;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.entity.vault.VaultBlockEntity;
@@ -25,6 +31,7 @@ import net.minecraft.client.multiplayer.ServerData;
 import net.minecraft.client.renderer.GameRenderer;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
@@ -52,6 +59,13 @@ public final class VaultClient {
     private static final Map<BlockPos, Tracked> loaded=new HashMap<>();
     record Tracked(VaultBlockEntity entity,VaultKey key) {}
     private static final VaultAutomation automation=new VaultAutomation();
+    private static final Map<VaultKey,ScreenPoint> visible=new HashMap<>();
+    private static final ExecutorService planner=Executors.newSingleThreadExecutor(
+        Thread.ofPlatform().daemon().priority(Thread.MIN_PRIORITY).name("MomoHub vault path").factory());
+    private static VaultRoute planning;
+    private static Future<?> search;
+    private static List<VaultKey> route=List.of();
+    private static final Set<VaultKey> earlyClicks=new HashSet<>();
     private static ClientLevel indexedWorld;
     private static String server,dimension;
     private static int refreshTicks;
@@ -62,6 +76,8 @@ public final class VaultClient {
 
     public static void configure(Preferences preferences) {
         prefs = preferences;
+        prefs.calculateVaultPath=VaultClient::calculatePath;
+        prefs.clearVaultPath=VaultClient::clearPath;
         storage = new VaultStorage(FabricLoader.getInstance().getConfigDir().resolve("momohub-vaults.json"));
         storage.load();
         worldChanged(null);
@@ -87,6 +103,8 @@ public final class VaultClient {
         if(indexedWorld==world) return;
         indexedWorld=world;
         loaded.clear();
+        visible.clear();
+        clearPath();
         automation.reset();
         if(world!=null) {
             server=serverKey(Minecraft.getInstance());
@@ -110,11 +128,57 @@ public final class VaultClient {
 
     public static void tick(Minecraft client) {
         worldChanged(client.level);
+        if(!enabled() || client.player==null) {
+            visible.clear();
+            clearPath();
+        }
         if(client.level!=null && client.player!=null && --refreshTicks<=0) {
             refreshTicks=REFRESH_CHECK_TICKS;
             storage.applyRefresh(options(),server,dimension,System.currentTimeMillis());
         }
         automation.tick(client,enabled() && !prefs.active("soul"),options(),loaded.values(),storage);
+    }
+
+    private static void stopSearch() {
+        planning=null;
+        if(search!=null) search.cancel(true);
+        search=null;
+        earlyClicks.clear();
+    }
+
+    private static void clearPath() {
+        stopSearch();
+        route=List.of();
+    }
+
+    private static void calculatePath() {
+        var client=Minecraft.getInstance();
+        clearPath();
+        if(!enabled() || client.player==null || indexedWorld!=client.level || visible.isEmpty()) {
+            client.gui.setOverlayMessage(Component.literal(
+                !enabled()?"请先开启宝库追踪":"当前画面没有宝库标记"),false);
+            return;
+        }
+        var pos=client.player.position();
+        var snapshot=new VaultRoute(List.copyOf(visible.keySet()),pos.x,pos.y,pos.z);
+        planning=snapshot;
+        search=planner.submit(()->{
+            var result=snapshot.calculate(preview->client.execute(()->showPath(client,snapshot,preview,false)));
+            client.execute(()->showPath(client,snapshot,result,true));
+        });
+    }
+
+    private static void showPath(Minecraft client,VaultRoute snapshot,List<VaultKey> order,boolean optimal) {
+        // A late result must never replace a newer request or reorder the remaining stops.
+        if(planning!=snapshot) return;
+        route=order.stream().filter(key->!earlyClicks.contains(key)).toList();
+        if(!earlyClicks.isEmpty()) {
+            stopSearch();
+            return;
+        }
+        if(optimal) stopSearch();
+        client.gui.setOverlayMessage(Component.literal("宝库路径 · "+route.size()+" 个 · "+
+            (optimal?"已求得最短路径":"正在优化，右键宝库锁定顺序")),false);
     }
 
     private static InteractionResult onUseBlock(Player player, Level world, InteractionHand hand, BlockHitResult hit) {
@@ -123,11 +187,18 @@ public final class VaultClient {
         if (!isVault(world.getBlockState(pos))) return InteractionResult.PASS;
         Minecraft client = Minecraft.getInstance();
         VaultKey key = new VaultKey(serverKey(client), dimensionKey(world), pos.getX(), pos.getY(), pos.getZ());
+        if(route.contains(key)) {
+            stopSearch();
+            route=VaultRoute.without(route,key);
+        } else if(planning!=null && route.isEmpty() && visible.containsKey(key)) {
+            earlyClicks.add(key);
+        }
         storage.exclude(key, System.currentTimeMillis());
         return InteractionResult.PASS;
     }
 
     public static void renderHud(GuiGraphicsExtractor graphics, DeltaTracker delta) {
+        visible.clear();
         Minecraft client = Minecraft.getInstance();
         if (prefs == null || client.player == null || client.level == null || !enabled() || loaded.isEmpty()) return;
         VaultOptions config = options();
@@ -165,8 +236,10 @@ public final class VaultClient {
                 ScreenPoint center=project(renderer,cameraPos,forward,key.x()+0.5,key.y()+0.5,key.z()+0.5,width,height);
                 if(center==null) continue;
                 int cx=Math.round(center.x),cy=Math.round(center.y);
-                if(cx>=-2 && cy>=-2 && cx<width+2 && cy<height+2)
+                if(cx>-2 && cy>-2 && cx<width+2 && cy<height+2) {
                     graphics.fill(cx-2,cy-2,cx+2,cy+2,color);
+                    visible.put(key,center);
+                }
                 if(renderTracer) drawClippedLine(graphics,width*0.5F,height*0.5F,center.x,center.y,
                     LINE_WIDTH,tracerColor,width,height);
                 continue;
@@ -179,19 +252,35 @@ public final class VaultClient {
                     VaultGeometry.cornerZ(i, key.z(), BOX_EXPAND),
                     width, height);
             }
+            boolean drawn=false;
             for (int[] edge : VaultGeometry.BOX_EDGES) {
                 ScreenPoint a = corners[edge[0]];
                 ScreenPoint b = corners[edge[1]];
                 if (a == null || b == null) continue;
-                drawClippedLine(graphics, a.x, a.y, b.x, b.y, LINE_WIDTH, color, width, height);
+                drawn |= drawClippedLine(graphics, a.x, a.y, b.x, b.y, LINE_WIDTH, color, width, height);
             }
-            if (renderTracer) {
+            if (renderTracer || drawn) {
                 ScreenPoint center = project(renderer, cameraPos, forward,
                     key.x() + 0.5, key.y() + 0.5, key.z() + 0.5, width, height);
-                if (center != null) {
+                if (center==null) continue;
+                if (drawn) visible.put(key,center);
+                if (renderTracer) {
                     drawClippedLine(graphics, width * 0.5F, height * 0.5F, center.x, center.y,
                         LINE_WIDTH, tracerColor, width, height);
                 }
+            }
+        }
+        if(!route.isEmpty()) {
+            Vec3 player=client.player.position();
+            ScreenPoint start=project(renderer,cameraPos,forward,player.x,player.y,player.z,width,height);
+            if(start==null || client.options.getCameraType().isFirstPerson())
+                start=new ScreenPoint(width*.5F,height*.5F);
+            for(var key:route) {
+                var end=visible.get(key);
+                if(end==null) continue;
+                drawClippedLine(graphics,start.x,start.y,end.x,end.y,LINE_WIDTH,
+                    VaultColors.opaque(VaultColors.CYAN),width,height);
+                start=end;
             }
         }
     }
@@ -209,14 +298,14 @@ public final class VaultClient {
         return new ScreenPoint((nx * 0.5F + 0.5F) * width, (0.5F - ny * 0.5F) * height);
     }
 
-    private static void drawClippedLine(GuiGraphicsExtractor graphics, float x1, float y1, float x2, float y2,
+    private static boolean drawClippedLine(GuiGraphicsExtractor graphics, float x1, float y1, float x2, float y2,
                                         float thickness, int color, int width, int height) {
         float[] clipped = VaultGeometry.clip(x1, y1, x2, y2, 0.0F, 0.0F, width - 1.0F, height - 1.0F);
-        if (clipped == null) return;
+        if (clipped == null) return false;
         float dx = clipped[2] - clipped[0];
         float dy = clipped[3] - clipped[1];
         float length = (float) Math.sqrt(dx * dx + dy * dy);
-        if (length < 0.5F) return;
+        if (length < 0.5F) return false;
         var pose = graphics.pose();
         pose.pushMatrix();
         pose.translate(clipped[0], clipped[1]);
@@ -224,6 +313,7 @@ public final class VaultClient {
         int half = Math.max(1, Math.round(thickness * 0.5F));
         graphics.fill(0, -half, Math.max(1, (int) Math.ceil(length)), half, color);
         pose.popMatrix();
+        return true;
     }
 
     private static boolean shouldRenderTracer(Minecraft client, VaultOptions config) {

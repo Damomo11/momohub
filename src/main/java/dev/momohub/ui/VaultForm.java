@@ -10,7 +10,7 @@ import static dev.momohub.ui.ConfigForm.*;
 final class VaultForm {
     private VaultForm() {}
 
-    static ConfigForm create(VaultOptions options) {
+    static ConfigForm create(VaultOptions options,Runnable calculatePath,Runnable clearPath) {
         return new ConfigForm(List.of(
             new Section("显示",List.of(
                 new Choice("追踪宝库",kindLabels(),()->options.kind.ordinal(),
@@ -19,7 +19,8 @@ final class VaultForm {
                 color("普通宝库颜色",()->options.normalColor,value->options.normalColor=value),
                 new Numeric("追踪范围","格",VaultOptions.MIN_RANGE_BLOCKS,VaultOptions.MAX_RANGE_BLOCKS,1,true,
                     ()->VaultOptions.clampRange(options.rangeBlocks),
-                    value->options.rangeBlocks=VaultOptions.clampRange(value)))),
+                    value->options.rangeBlocks=VaultOptions.clampRange(value)),
+                new Actions("最优路径",List.of(new Action("计算路径",calculatePath),new Action("清除路径",clearPath))))),
             new Section("追踪线",List.of(
                 new Toggle("显示追踪线",()->options.renderTracers,value->options.renderTracers=value),
                 color("追踪线颜色",()->options.tracerColor,value->options.tracerColor=value),
@@ -45,7 +46,7 @@ final class VaultForm {
                 new Toggle("自动开启追踪的宝库",()->options.autoOpen,v->options.autoOpen=v),
                 new Numeric("操作范围","格",1,64,1,true,()->options.openRange,v->options.openRange=v),
                 new Toggle("快捷潜影盒补充钥匙",()->options.quickShulker,v->options.quickShulker=v),
-                new Toggle("宝库附近自动丢弃试炼垃圾",()->options.autoDrop,v->options.autoDrop=v),
+                new Toggle("随时自动丢弃试炼垃圾",()->options.autoDrop,v->options.autoDrop=v),
                 new Trash("丢弃物品",()->options.trashItems,options::setTrashItems))),
             new Section("按键",List.of(new Key("启动或停止","vault")))
         ));

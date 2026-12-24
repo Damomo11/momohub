@@ -4,6 +4,7 @@ import dev.momohub.vault.VaultOptions;
 import dev.momohub.vault.VaultStorage;
 import java.util.Collection;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.LocalPlayer;
@@ -19,29 +20,27 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.alchemy.Potions;
 import net.minecraft.world.item.enchantment.Enchantments;
-import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.level.block.VaultBlock;
 import net.minecraft.world.level.block.entity.vault.VaultState;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.BlockHitResult;
-import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
 
 final class VaultAutomation {
     private record Target(VaultClient.Tracked vault, BlockHitResult hit, Item key, int slot, double distance) {}
-    private final Map<BlockPos,Integer> retryAfter=new HashMap<>();
+    private static final List<AABB> VAULT_SHAPE=List.of(new AABB(BlockPos.ZERO));
+    private static final int RETRY_TICKS=8, CONFIRM_TICKS=40;
+    private final Map<VaultClient.Tracked,Integer> attempts=new HashMap<>();
     private LocalPlayer owner;
-    private VaultClient.Tracked pending;
-    private int deadline, nextScan;
+    private int nextDrop;
     private boolean usingKey;
 
     boolean usingKey() { return usingKey; }
 
     void reset() {
-        pending=null;
         owner=null;
-        nextScan=0;
-        retryAfter.clear();
+        nextDrop=0;
+        attempts.clear();
         VaultRefill.reset();
     }
 
@@ -50,45 +49,50 @@ final class VaultAutomation {
         if(owner!=player) { reset(); owner=player; }
         if(player==null || client.level==null || client.gameMode==null) return;
         int now=player.tickCount;
-        if(pending!=null) {
-            var state=pending.entity().getBlockState();
-            if(!pending.entity().isRemoved() && state.hasProperty(VaultBlock.STATE)
+        // Keep listening for late replies even after a minecart has passed the vault.
+        attempts.entrySet().removeIf(entry->{
+            var vault=entry.getKey();
+            if(vault.entity().isRemoved()) return true;
+            var state=vault.entity().getBlockState();
+            if(state.hasProperty(VaultBlock.STATE)
                 && (state.getValue(VaultBlock.STATE)==VaultState.UNLOCKING || state.getValue(VaultBlock.STATE)==VaultState.EJECTING)) {
-                storage.exclude(pending.key(),System.currentTimeMillis());
-                pending=null;
-            } else if(now>=deadline || pending.entity().isRemoved()) {
-                retryAfter.put(pending.entity().getBlockPos(),now+100);
-                pending=null;
+                storage.exclude(vault.key(),System.currentTimeMillis());
+                return true;
             }
-        }
+            return now-entry.getValue()>=CONFIRM_TICKS;
+        });
         boolean drop=options.autoDrop && !options.trashItems.isEmpty();
         boolean ready=enabled && (options.autoOpen || drop) && player.isAlive() && !player.isSpectator()
             && client.isWindowActive() && client.screen==null && !client.isPaused()
             && !player.isUsingItem() && !client.options.keyUse.isDown() && !client.options.keyAttack.isDown();
         if(VaultRefill.tick(client,ready && options.autoOpen && options.quickShulker)) return;
-        if(!ready || now<nextScan || loaded.isEmpty() || player.containerMenu!=player.inventoryMenu
+        if(!ready || player.containerMenu!=player.inventoryMenu
             || !player.inventoryMenu.getCarried().isEmpty()) return;
-        nextScan=now+5;
-        retryAfter.values().removeIf(until->until<=now);
+        if(options.autoOpen && tryOpen(client,options,loaded,storage)) return;
+        if(drop && now>=nextDrop) {
+            nextDrop=now+5;
+            dropOne(client,options);
+        }
+    }
+
+    private boolean tryOpen(Minecraft client,VaultOptions options,Collection<VaultClient.Tracked> loaded,VaultStorage storage) {
+        var player=client.player;
         Vec3 eye=player.getEyePosition();
         double reach=Math.min(options.openRange,player.blockInteractionRange());
-        boolean nearby=false;
         Target normal=null,ominous=null;
         for(var vault:loaded) {
             if(vault.entity().isRemoved()) continue;
             var pos=vault.entity().getBlockPos();
-            if(!pos.closerToCenterThan(eye,options.openRange+1)) continue;
-            if(new AABB(pos).distanceToSqr(eye)>options.openRange*options.openRange) continue;
-            nearby=true;
-            if(!options.autoOpen || pending!=null || storage.isExcluded(vault.key()) || retryAfter.containsKey(pos)) continue;
+            if(!pos.closerToCenterThan(eye,reach+1) || storage.isExcluded(vault.key())) continue;
+            var last=attempts.get(vault);
+            if(last!=null && player.tickCount-last<RETRY_TICKS) continue;
             var state=vault.entity().getBlockState();
             if(!state.hasProperty(VaultBlock.STATE) || state.getValue(VaultBlock.STATE)!=VaultState.ACTIVE) continue;
             boolean dark=VaultClient.isOminous(state);
             if(!options.accepts(dark)) continue;
-            var hit=client.level.clip(new ClipContext(eye,Vec3.atCenterOf(pos),
-                ClipContext.Block.OUTLINE,ClipContext.Fluid.NONE,player));
+            var hit=vaultHit(eye,pos,reach);
+            if(hit==null) continue;
             double distance=hit.getLocation().distanceToSqr(eye);
-            if(hit.getType()!=HitResult.Type.BLOCK || !hit.getBlockPos().equals(pos) || distance>reach*reach) continue;
             Target previous=dark?ominous:normal;
             if(previous!=null && previous.distance<=distance) continue;
             Item key=requiredKey(dark);
@@ -100,9 +104,15 @@ final class VaultAutomation {
         if(first==null || (second!=null && second.distance<first.distance)) { first=ominous; second=normal; }
         if(first!=null && first.slot>=0) use(client,first);
         else if(second!=null && second.slot>=0) use(client,second);
-        else if(first!=null && options.quickShulker && (VaultRefill.start(client,first.key)
-            || (second!=null && VaultRefill.start(client,second.key)))) return;
-        else if(drop && nearby) dropOne(client,options);
+        else return first!=null && options.quickShulker && (VaultRefill.start(client,first.key)
+            || (second!=null && VaultRefill.start(client,second.key)));
+        return true;
+    }
+
+    static BlockHitResult vaultHit(Vec3 eye,BlockPos pos,double reach) {
+        // Intersect only the vault, so an intervening wall never receives the key.
+        if(new AABB(pos).distanceToSqr(eye)>reach*reach) return null;
+        return AABB.clip(VAULT_SHAPE,eye,Vec3.atCenterOf(pos),pos);
     }
 
     static Item requiredKey(boolean ominous) {
@@ -133,8 +143,7 @@ final class VaultAutomation {
             if(!player.getItemInHand(hand).is(target.key)) return;
             // The use callback fires before the server accepts the key.
             usingKey=true;
-            pending=target.vault;
-            deadline=player.tickCount+40;
+            attempts.put(target.vault,player.tickCount);
             client.gameMode.useItemOn(player,hand,target.hit);
         } finally {
             usingKey=false;

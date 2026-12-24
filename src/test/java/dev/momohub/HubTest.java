@@ -623,6 +623,9 @@ class HubTest {
         assertEquals(VaultColors.RED,p.vault.ominousColor);
         assertEquals(VaultColors.YELLOW,p.vault.normalColor);
         assertEquals(512,p.vault.rangeBlocks);
+        int[] requests={0,0};
+        p.calculateVaultPath=()->requests[0]++;
+        p.clearVaultPath=()->requests[1]++;
         var view=new Hub(p,new Updates(null,null),()->{});
         view.paint(canvas);
         // 第 5 个功能在第一列第三行；点击名称打开配置页。
@@ -653,6 +656,14 @@ class HubTest {
         view.enter();
         view.paint(canvas);
         assertEquals(96,p.vault.rangeBlocks);
+        assertTrue(view.click(560,532,0));
+        view.release(560,532,0);
+        view.paint(canvas);
+        assertArrayEquals(new int[]{1,0},requests);
+        assertTrue(view.click(674,532,0));
+        view.release(674,532,0);
+        view.paint(canvas);
+        assertArrayEquals(new int[]{1,1},requests);
         // 追踪线：关闭开关，开启物品限制，编辑物品 ID 并校验非法输入。
         assertTrue(view.click(211,245,0));
         view.release(211,245,0);

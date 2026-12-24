@@ -128,7 +128,7 @@ public final class Hub {
             case "carpet" -> CarpetForm.create(p.carpetOptions());
             case "ghast" -> GhastForm.create(p.ghastOptions());
             case "trade" -> TradeForm.create(p.tradeOptions());
-            case "vault" -> VaultForm.create(p.vaultOptions());
+            case "vault" -> VaultForm.create(p.vaultOptions(),p.calculateVaultPath,p.clearVaultPath);
             case "soul" -> SoulForm.create(p.soulOptions());
             case "crossbow" -> CrossbowForm.create(p.crossbowOptions());
             case "reply" -> ReplyForm.create(p);
