@@ -71,10 +71,29 @@ class HubTest {
         assertEquals(saved.enabled,restored.enabled);
     }
 
+    @Test void onlySixDotsStartDragging() {
+        paint();
+        hub.move(73,405);
+        assertTrue(hub.overGrip());
+        click(73,405);
+        hub.move(73,375);
+        assertFalse(hub.overGrip());
+        hub.move(180,405);
+        assertTrue(hub.click(180,405,0));
+        assertFalse(hub.overGrip());
+        assertFalse(hub.holding());
+        assertFalse(hub.drag(518,478));
+        hub.release(518,478,0);
+        paint();
+        click(674,312);
+        assertFalse(hub.snowVisible());
+        assertEquals(Feature.ALL,prefs.ordered());
+    }
+
     @Test void filteredSwapLeavesHiddenPositionsAlone() {
         paint();
         click(162,188);
-        drag(141,269,510,354);
+        drag(74,269,510,354);
         var expected=new java.util.ArrayList<>(Feature.ALL);
         java.util.Collections.swap(expected,1,6);
         assertEquals(expected,prefs.ordered());
@@ -85,9 +104,9 @@ class HubTest {
 
     @Test void cancelAndDropOutsideLeaveOrderIntact() {
         paint();
-        drag(127,269,895,527);
+        drag(74,269,895,527);
         assertEquals(Feature.ALL,prefs.ordered());
-        hub.click(120,269,0);
+        hub.click(74,269,0);
         hub.drag(535,269);
         hub.escape();
         assertFalse(hub.holding());
@@ -101,7 +120,13 @@ class HubTest {
 
     @Test void shulkerNameTogglesDirectlyAndControlsDoNotDrag() {
         paint();
-        drag(146,269,149,271);
+        hub.move(146,269);
+        assertTrue(hub.click(146,269,0));
+        assertFalse(hub.overGrip());
+        assertFalse(hub.holding());
+        assertFalse(hub.drag(149,271));
+        hub.release(149,271,0);
+        paint();
         assertTrue(prefs.enabled.contains("shulker"));
         assertTrue(hub.snowVisible());
         click(146,269);
@@ -288,6 +313,78 @@ class HubTest {
         assertEquals(java.util.Set.of(0,5),dev.momohub.trade.VillagerProfessionCatalog.builtinSelection(prefs.trade.villagerProfession));
         hub.escape(); paint();
         assertFalse(closed);
+    }
+
+    @Test void cameraReadsReachByDefaultAndKeepsManualValues() {
+        paint();
+        click(546,478);
+        click(318,245);
+        var o=prefs.soulOptions();
+        assertTrue(o.autoReach);
+        click(674,367);
+        hub.type("6.5");
+        hub.enter();
+        paint();
+        assertEquals(13,o.place);
+        assertFalse(o.autoReach);
+        click(674,312);
+        assertTrue(o.autoReach);
+        assertEquals(13,o.place);
+        click(674,532);
+        assertTrue(o.autoRaiseReach);
+        assertFalse(o.autoReach);
+        click(674,312);
+        assertFalse(o.autoRaiseReach);
+    }
+
+    @Test void vaultAutomationForm() {
+        paint();
+        click(229,441);
+        click(532,245);
+        click(674,312);
+        click(674,367);
+        hub.type("8");
+        hub.enter();
+        paint();
+        click(674,422);
+        click(674,477);
+        click(674,532);
+        var o=prefs.vaultOptions();
+        assertTrue(o.trashItems.isEmpty());
+        click(340,239); // expand 战利品类
+        click(340,359); // 骨头
+        assertTrue(o.autoOpen && o.quickShulker && o.autoDrop);
+        assertEquals(8,o.openRange);
+        assertEquals(java.util.List.of("minecraft:bone"),o.trashItems);
+    }
+
+    @Test void vaultTrashGroupsToggleIndependentlyAndScroll() {
+        paint();
+        click(229,441); click(532,245); click(674,532);
+        var o=prefs.vaultOptions();
+        assertEquals(3,hub.itemIcons().size());
+        click(741,279); // collapsed 方块类
+        assertEquals(86,o.trashItems.size());
+        click(340,279);
+        click(741,319); // remove 凝灰岩系
+        assertEquals(72,o.trashItems.size());
+        click(340,359); // expand 铜系
+        click(340,399); // expand 铜块
+        click(340,439);
+        assertEquals(71,o.trashItems.size());
+        assertFalse(o.trashItems.contains("minecraft:copper_block"));
+        assertTrue(o.trashItems.contains("minecraft:waxed_oxidized_copper"));
+        assertTrue(hub.scroll(340,439,-4));
+        paint();
+        assertEquals("minecraft:copper_block",hub.itemIcons().getFirst().id());
+        click(741,199); // partial becomes full
+        assertEquals(72,o.trashItems.size());
+        click(586,121);
+        assertEquals(dev.momohub.vault.VaultTrash.ROOT.ids(),o.trashItems);
+        click(701,121);
+        assertTrue(o.trashItems.isEmpty());
+        hub.escape(); paint();
+        assertTrue(hub.itemIcons().isEmpty());
     }
 
     @Test void cameraUsesRealStateAndAuxiliaryHotkeys() {
@@ -630,8 +727,8 @@ class HubTest {
         view.paint(canvas);
         assertEquals(6,p.vault.dailyResetHour);
         // 按键：录入快捷键。
-        assertTrue(view.click(532,245,0));
-        view.release(532,245,0);
+        assertTrue(view.click(641,245,0));
+        view.release(641,245,0);
         view.paint(canvas);
         assertTrue(view.click(575,312,0));
         view.release(575,312,0);

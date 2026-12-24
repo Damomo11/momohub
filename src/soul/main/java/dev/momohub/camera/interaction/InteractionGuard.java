@@ -23,18 +23,18 @@ public final class InteractionGuard {
     }
 
     public static double placeRange() {
-        double configured = (Configs.options.place / 2.0);
-        return configured > 0 ? configured : MC.player != null ? MC.player.blockInteractionRange() : 4.5;
+        return Configs.options.autoReach && MC.player != null
+            ? MC.player.blockInteractionRange() : Configs.options.place / 2.0;
     }
 
     public static double breakRange() {
-        double configured = (Configs.options.destroy / 2.0);
-        return configured > 0 ? configured : MC.player != null ? MC.player.blockInteractionRange() : 4.5;
+        return Configs.options.autoReach && MC.player != null
+            ? MC.player.blockInteractionRange() : Configs.options.destroy / 2.0;
     }
 
     public static double entityRange() {
-        double configured = (Configs.options.entity / 2.0);
-        return configured > 0 ? configured : MC.player != null ? MC.player.entityInteractionRange() : 3.0;
+        return Configs.options.autoReach && MC.player != null
+            ? MC.player.entityInteractionRange() : Configs.options.entity / 2.0;
     }
 
     public static double cameraBlockRange() {

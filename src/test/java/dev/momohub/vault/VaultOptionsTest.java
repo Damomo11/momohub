@@ -25,6 +25,32 @@ class VaultOptionsTest {
         assertEquals(0, options.dailyResetHour);
     }
 
+    @Test void automationDefaultsAndTrashFilterProtectKeys() {
+        var o=new VaultOptions();
+        assertFalse(o.autoOpen || o.quickShulker || o.autoDrop);
+        assertTrue(o.trashItems.isEmpty());
+        o.openRange=99;
+        o.trashItems=java.util.List.of(" Bone ", "minecraft:bone", "bad id", "trial_key", "ominous_trial_key");
+        o.normalize();
+        assertEquals(64,o.openRange);
+        assertEquals(java.util.List.of("minecraft:bone"),o.trashItems);
+        o.openRange=0;
+        o.trashItems=null;
+        o.normalize();
+        assertEquals(1,o.openRange);
+        assertTrue(o.trashItems.isEmpty());
+    }
+
+    @Test void hundredDayCooldownUsesLongMilliseconds() {
+        var o=new VaultOptions();
+        o.refreshCooldownSeconds=Integer.MAX_VALUE;
+        o.normalize();
+        assertEquals(8_640_000,o.refreshCooldownSeconds);
+        var zone=java.time.ZoneOffset.UTC;
+        assertFalse(VaultStorage.isExpired(o,1,8_640_000_000L,zone));
+        assertTrue(VaultStorage.isExpired(o,1,8_640_000_001L,zone));
+    }
+
     @Test void kindFiltersOminousAndNormalVaults() {
         var options = new VaultOptions();
         options.kind = VaultOptions.VaultKind.OMINOUS;

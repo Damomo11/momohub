@@ -13,6 +13,29 @@ import org.junit.jupiter.api.io.TempDir;
 import static org.junit.jupiter.api.Assertions.*;
 
 class InteractionTest {
+    @Test void oldSettingsInheritReachAndKeepAutomationOptIn(@TempDir Path dir) throws Exception {
+        var file=Files.writeString(dir.resolve("settings.json"),"""
+            {"soul":{"place":17},"vault":{"refreshCooldownSeconds":604800},"enabled":["vault"]}
+            """);
+        var p=Preferences.load(file);
+        assertTrue(p.soul.autoReach);
+        assertEquals(17,p.soul.place);
+        assertEquals(604800,p.vault.refreshCooldownSeconds);
+        assertFalse(p.vault.autoOpen || p.vault.quickShulker || p.vault.autoDrop);
+        p.soul.autoReach=false;
+        p.vault.autoOpen=p.vault.quickShulker=p.vault.autoDrop=true;
+        p.vault.openRange=8;
+        p.vault.setTrashItems(List.of("bone","arrow"));
+        p.vault.refreshCooldownSeconds=8_640_000;
+        assertTrue(p.save());
+        var saved=Preferences.load(file);
+        assertFalse(saved.soul.autoReach);
+        assertTrue(saved.vault.autoOpen && saved.vault.quickShulker && saved.vault.autoDrop);
+        assertEquals(8,saved.vault.openRange);
+        assertEquals(List.of("minecraft:bone","minecraft:arrow"),saved.vault.trashItems);
+        assertEquals(8_640_000,saved.vault.refreshCooldownSeconds);
+    }
+
     private final Preferences prefs=new Preferences();
     private final Hub view=new Hub(prefs,new Updates(null,null),()->fail("unexpected close"));
     private final BufferedImage image=new BufferedImage(560,371,BufferedImage.TYPE_INT_ARGB);

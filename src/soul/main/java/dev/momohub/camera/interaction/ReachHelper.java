@@ -24,7 +24,7 @@ public final class ReachHelper {
             reset();
             return;
         }
-        if (!Configs.options.autoRaiseReach) {
+        if (Configs.options.autoReach || !Configs.options.autoRaiseReach) {
             reset();
             return;
         }

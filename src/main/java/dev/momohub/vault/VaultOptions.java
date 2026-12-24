@@ -11,7 +11,7 @@ public final class VaultOptions {
     public static final int MIN_RANGE_BLOCKS = 16;
     public static final int MAX_RANGE_BLOCKS = 2048;
     public static final int MIN_REFRESH_SECONDS = 60;
-    public static final int MAX_REFRESH_SECONDS = 7 * 24 * 3600;
+    public static final int MAX_REFRESH_SECONDS = 100 * 24 * 3600;
     private static final Pattern ITEM_ID = Pattern.compile("[a-z0-9_.-]+:[a-z0-9_./-]+");
 
     public enum VaultKind {
@@ -42,6 +42,9 @@ public final class VaultOptions {
     public int ominousColor = VaultColors.RED;
     public int normalColor = VaultColors.YELLOW;
     public int rangeBlocks = 512;
+    public boolean autoOpen, quickShulker, autoDrop;
+    public int openRange = 5;
+    public List<String> trashItems = List.of();
     public boolean renderTracers = true;
     public int tracerColor = VaultColors.GREEN;
     public boolean tracerRequiresItem = false;
@@ -65,6 +68,8 @@ public final class VaultOptions {
         excludedColor = VaultColors.normalize(excludedColor, VaultColors.BLUE);
         tracerColor = VaultColors.normalize(tracerColor, VaultColors.GREEN);
         rangeBlocks = clampRange(rangeBlocks);
+        openRange = Math.clamp(openRange, 1, 64);
+        setTrashItems(trashItems == null ? List.of() : trashItems);
         refreshCooldownSeconds = Math.clamp(refreshCooldownSeconds, MIN_REFRESH_SECONDS, MAX_REFRESH_SECONDS);
         dailyResetHour = Math.clamp(dailyResetHour, 0, 23);
         if (tracerItemId!=null) {
@@ -77,6 +82,11 @@ public final class VaultOptions {
 
     public void setTracerItems(List<String> items) {
         tracerItems=items.stream().filter(VaultOptions::validItemId).map(VaultOptions::normalizeItemId).distinct().toList();
+    }
+
+    public void setTrashItems(List<String> items) {
+        trashItems=items.stream().filter(VaultOptions::validItemId).map(VaultOptions::normalizeItemId)
+            .filter(VaultTrash.ROOT.ids()::contains).distinct().toList();
     }
 
     public boolean accepts(boolean ominous) {

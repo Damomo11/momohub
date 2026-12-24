@@ -25,6 +25,7 @@ public final class HubScreen extends Screen {
     private static final Identifier ID=Identifier.fromNamespaceAndPath("momohub","panel");
     private static final Identifier SNOW_ID=Identifier.fromNamespaceAndPath("momohub","snowflakes");
     private final Hub hub;
+    private final Map<String,net.minecraft.world.item.ItemStack> itemIcons=new java.util.HashMap<>();
     private final Screen parent;
     private final Preferences prefs;
     private DynamicTexture texture,snow;
@@ -108,6 +109,19 @@ public final class HubScreen extends Screen {
         g.pose().translate(left,top).scale(scale);
         var sampler=RenderSystem.getSamplerCache().getClampToEdge(FilterMode.LINEAR);
         g.blit(texture.getTextureView(),sampler,0,0,Hub.CANVAS_W,Hub.CANVAS_H,0f,1f,0f,1f);
+        for(var icon:hub.itemIcons()) {
+            var stack=itemIcons.computeIfAbsent(icon.id(),id->{
+                var item=net.minecraft.core.registries.BuiltInRegistries.ITEM.getValue(Identifier.tryParse(id));
+                var result=new net.minecraft.world.item.ItemStack(item);
+                if(id.equals("minecraft:tipped_arrow")) result.set(net.minecraft.core.component.DataComponents.POTION_CONTENTS,
+                    new net.minecraft.world.item.alchemy.PotionContents(net.minecraft.world.item.alchemy.Potions.POISON));
+                return result;
+            });
+            g.pose().pushMatrix();
+            g.pose().translate(Hub.PAD+icon.x()-11,Hub.PAD+icon.y()-11).scale(22f/16);
+            g.item(stack,0,0);
+            g.pose().popMatrix();
+        }
         if(hub.caretVisible()) {
             int cx=Hub.PAD+hub.caretX(),cy=Hub.PAD+hub.caretY();
             g.fill(cx,cy-11,cx+2,cy+11,0xFF2167BC);

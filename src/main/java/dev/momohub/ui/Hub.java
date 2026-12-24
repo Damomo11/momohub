@@ -43,6 +43,9 @@ public final class Hub {
     private int listIndex=-1;
     private Integer clickX;
     private Row editor;
+    private final VaultTrashPanel trashPanel=new VaultTrashPanel();
+    public record ItemIcon(String id,int x,int y) {}
+    public List<ItemIcon> itemIcons() { return editor instanceof Trash?trashPanel.icons:List.of(); }
     private Numeric slider;
     private String editError="",editingId="";
     private final LineEdit line=new LineEdit();
@@ -283,6 +286,11 @@ public final class Hub {
         return null;
     }
     private record Drag(Feature feature, int startX, int startY, Rectangle source) {}
+    private boolean onGrip(int index,int x,int y) {
+        if(index<0) return false;
+        Rectangle r=slot(index);
+        return Math.abs(x-(r.x+21))<=15 && Math.abs(y-(r.y+r.height/2))<=20;
+    }
     private Drag press;
     private int pointerX,pointerY;
     private boolean dragging;
@@ -365,13 +373,11 @@ public final class Hub {
         drag(x,y);
         Feature from=press.feature;
         int target=atSlot(x,y);
-        boolean clicked=!dragging && press.source.contains(x,y);
         if(dragging && target>=0 && shown.get(target)!=from) {
             prefs.swap(from,shown.get(target));
             save();
         }
         cancelDrag();
-        if(clicked) open(from);
         return true;
     }
     private Rectangle floatingBounds() {
@@ -392,7 +398,7 @@ public final class Hub {
     public void move(int x,int y) {
         if(holding()) return;
         int index=atSlot(x,y);
-        gripHover=index>=0 && x<slot(index).x+36;
+        gripHover=onGrip(index,x,y);
         Target item=find(x,y);
         String next=item==null?"":item.id;
         if(hover.equals(next)) return;
@@ -444,7 +450,7 @@ public final class Hub {
         if(t==null) return false;
         if(button==0 && context==null && page==0 && formFeature==null && detail==null && !recording() && !choosing) {
             int index=atSlot(x,y);
-            if(index>=0 && shown.get(index).id().equals(t.id)) {
+            if(onGrip(index,x,y) && shown.get(index).id().equals(t.id)) {
                 press=new Drag(shown.get(index),x,y,slot(index));
                 return true;
             }
@@ -842,7 +848,8 @@ public final class Hub {
         boolean second=left>56;
         if(!(row instanceof Trial || row instanceof Actions))
             resets.add(new ResetArea(new Rectangle(left,y-24,right-left,48),()->resetRow(row,i,second),
-                row instanceof TextList list && !list.get().get().isEmpty()));
+                row instanceof TextList list && !list.get().get().isEmpty() ||
+                row instanceof Trash trash && !trash.get().get().isEmpty()));
         if(!(row instanceof Trial)) p.label(row.label(),left+17,y,18,INK);
         String id="config"+i+(second?"b":"");
         if(row instanceof Toggle t) {
@@ -865,7 +872,8 @@ public final class Hub {
                 if(fill>0) p.fill(round(x,y-3,fill,6,3),ON);
                 p.fill(oval(x-7+fill,y-7,14,14),hot?ON:ACCENT);
             }
-            field(p,id,n,n.text(),n.unit(),n.fieldX(),y,102);
+            int extra=n.slider() || n.max()<1_000_000 ? 0 : 48;
+            field(p,id,n,n.text(),n.unit(),n.fieldX()-extra,y,102+extra);
             if(n.action()!=null) {
                 boolean hot=target(id+"action",620,y-18,102,36,()->{ n.action().run().run(); save(); });
                 p.fill(round(620,y-18,102,36,10),hot?ON:ACCENT);
@@ -879,6 +887,9 @@ public final class Hub {
             if(right<737) DOWN.at(p,right-34,y,16,SUB);
         } else if(row instanceof MultiChoice choice) {
             configButton(p,id,507,y-18,215,"已选 "+choice.get().get().size()+"/"+choice.labels().size(),()->edit(choice));
+        } else if(row instanceof Trash trash) {
+            int count=trash.get().get().size();
+            configButton(p,id,507,y-18,215,count==0?"选择物品":"已选 "+count+" 项",()->edit(trash));
         } else if(row instanceof TextList list) {
             var items=list.get().get();
             int x=right==737?507:175;
@@ -951,6 +962,7 @@ public final class Hub {
 
     private void edit(Row row) {
         editor=row;
+        if(row instanceof Trash) trashPanel.reset();
         line.reset(row instanceof Trial trial?trial.sample().get():"",row instanceof Trial);
         editError="";
         listIndex=-1;
@@ -960,6 +972,12 @@ public final class Hub {
 
     private void configEditor(Pen p) {
         scrim(p);
+        if(editor instanceof Trash trash) {
+            int height=trashPanel.height();
+            box(p,228,83,604,height);
+            trashPanel.paint(this,p,trash,this::save,()->editor=null);
+            return;
+        }
         box(p,266,151,528,380);
         p.title(editor.label(),299,195,25,INK);
         boolean hot=target("editClose",729,170,46,46,()->editor=null);
@@ -1016,6 +1034,14 @@ public final class Hub {
         if(page==2) {
             if(inline()) { commitEditor();dirty=true;if(inline()) return true; }
             plugins.scroll(x,y,amount);dirty=true;return true;
+        }
+        if(editor instanceof Trash) {
+            wheel+=amount;
+            int step=(int)wheel;
+            wheel-=step;
+            trashPanel.scroll(-step);
+            dirty=true;
+            return true;
         }
         if(editor instanceof MultiChoice || editor instanceof Choice) {
             int size=editor instanceof MultiChoice c?c.labels().size():((Choice)editor).labels().size();

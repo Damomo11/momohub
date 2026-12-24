@@ -22,6 +22,7 @@ public record ConfigForm(List<Section> sections) {
         else if(row instanceof Numeric n && original instanceof Numeric d) n.set.accept(d.get.getAsInt());
         else if(row instanceof Choice c && original instanceof Choice d) c.set.accept(d.get.getAsInt());
         else if(row instanceof MultiChoice c && original instanceof MultiChoice d) c.set.accept(d.get.get());
+        else if(row instanceof Trash t && original instanceof Trash d) t.set.accept(d.get.get());
         else if(row instanceof TextList l && original instanceof TextList d) l.set.accept(d.get.get());
         else if(row instanceof Text t && original instanceof Text d) t.set.accept(d.get.get());
     }
@@ -33,7 +34,7 @@ public record ConfigForm(List<Section> sections) {
         }
         public List<Row> rows() { return source.get(); }
     }
-    public sealed interface Row permits Toggle,Numeric,Key,Choice,MultiChoice,TextList,Text,Actions,Trial,Pair {
+    public sealed interface Row permits Toggle,Numeric,Key,Choice,MultiChoice,TextList,Trash,Text,Actions,Trial,Pair {
         String label();
     }
     public record Pair(Row left,Row right) implements Row {
@@ -66,6 +67,7 @@ public record ConfigForm(List<Section> sections) {
     public record Choice(String label,List<String> labels,IntSupplier get,IntConsumer set) implements Row {}
     public record MultiChoice(String label,List<String> labels,Supplier<Set<Integer>> get,
                               Consumer<Set<Integer>> set) implements Row {}
+    public record Trash(String label,Supplier<List<String>> get,Consumer<List<String>> set) implements Row {}
     public record TextList(String label,Supplier<List<String>> get,Consumer<List<String>> set,
                            java.util.function.Function<String,String> validate) implements Row {
         public TextList(String label,Supplier<List<String>> get,Consumer<List<String>> set) {

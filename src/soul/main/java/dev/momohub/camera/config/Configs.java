@@ -13,6 +13,11 @@ public final class Configs implements SoulEngine {
 
     public void configure(SoulOptions settings, Runnable persist) {
         options=settings;
+        settings.reachLabel=()->{
+            var player=net.minecraft.client.Minecraft.getInstance().player;
+            return player==null?"进入世界后读取":String.format(java.util.Locale.ROOT,
+                "方块 %.2f 格 · 实体 %.2f 格",player.blockInteractionRange(),player.entityInteractionRange());
+        };
         save=persist;
     }
     public static void setSpeed(double value) {

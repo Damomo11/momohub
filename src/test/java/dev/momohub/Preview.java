@@ -29,7 +29,7 @@ public final class Preview {
         HUB.capture("Ctrl+G");
         render("example");
         if(args.length>0 && args[0].equals("video")) video();
-        HUB.click(130,269,0);
+        HUB.click(74,269,0);
         HUB.drag(478,351);
         render("drag");
         HUB.release(478,351,0);
@@ -93,6 +93,17 @@ public final class Preview {
         click(425,245);
         render("vault-refresh");
         click(532,245);
+        render("vault-auto");
+        click(674,532);
+        render("vault-groups");
+        click(340,279);
+        click(340,359);
+        click(340,399);
+        click(340,439);
+        render("vault-copper");
+        click(701,121);
+        HUB.escape(); HUB.paint(canvas);
+        click(641,245);
         render("vault-keys");
         HUB.escape();
         HUB.paint(canvas);
@@ -102,6 +113,8 @@ public final class Preview {
         HUB.paint(canvas);
         click(546,478);
         render("soul");
+        click(318,245);
+        render("soul-reach");
         click(641,245);
         render("soul-keys");
         HUB.escape();

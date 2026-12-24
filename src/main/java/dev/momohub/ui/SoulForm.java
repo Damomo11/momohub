@@ -16,11 +16,12 @@ final class SoulForm {
                 new Toggle("与实体交互",()->o.entityInteract,v->o.entityInteract=v),
                 new Toggle("自动适配放置协议",()->o.placement,v->o.placement=v),
                 new Toggle("同步潜行",()->o.shiftPassthrough,v->o.shiftPassthrough=v))),
-            new Section("距离",List.of(
-                new Numeric("放置距离","格",1,128,2,true,()->o.place,v->o.place=v),
-                new Numeric("破坏距离","格",1,128,2,true,()->o.destroy,v->o.destroy=v),
-                new Numeric("实体交互距离","格",1,128,2,true,()->o.entity,v->o.entity=v),
-                new Toggle("单人世界永久提高交互距离",()->o.autoRaiseReach,v->o.autoRaiseReach=v))),
+            new Section("距离",()->List.of(
+                new Toggle("自动读取 · "+o.reachLabel.get(),()->o.autoReach,v->{o.autoReach=v;if(v)o.autoRaiseReach=false;}),
+                new Numeric("手动放置距离","格",1,128,2,true,()->o.place,v->{o.place=v;o.autoReach=false;}),
+                new Numeric("手动破坏距离","格",1,128,2,true,()->o.destroy,v->{o.destroy=v;o.autoReach=false;}),
+                new Numeric("手动实体交互距离","格",1,128,2,true,()->o.entity,v->{o.entity=v;o.autoReach=false;}),
+                new Toggle("单人世界永久提高交互距离",()->o.autoRaiseReach,v->{o.autoRaiseReach=v;if(v)o.autoReach=false;}))),
             new Section("显示",List.of(
                 new Toggle("显示本体",()->o.showBody,v->o.showBody=v),
                 new Toggle("显示手部",()->o.showHand,v->o.showHand=v),

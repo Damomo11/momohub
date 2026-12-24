@@ -50,7 +50,8 @@ public final class VaultClient {
     // Fabric supplies block entities as chunks arrive, including distant loaded chunks.
     // Keep just the vaults so changing range or enabling the overlay needs no rescan.
     private static final Map<BlockPos, Tracked> loaded=new HashMap<>();
-    private record Tracked(VaultBlockEntity entity,VaultKey key) {}
+    record Tracked(VaultBlockEntity entity,VaultKey key) {}
+    private static final VaultAutomation automation=new VaultAutomation();
     private static ClientLevel indexedWorld;
     private static String server,dimension;
     private static int refreshTicks;
@@ -86,6 +87,7 @@ public final class VaultClient {
         if(indexedWorld==world) return;
         indexedWorld=world;
         loaded.clear();
+        automation.reset();
         if(world!=null) {
             server=serverKey(Minecraft.getInstance());
             dimension=dimensionKey(world);
@@ -112,10 +114,11 @@ public final class VaultClient {
             refreshTicks=REFRESH_CHECK_TICKS;
             storage.applyRefresh(options(),server,dimension,System.currentTimeMillis());
         }
+        automation.tick(client,enabled() && !prefs.active("soul"),options(),loaded.values(),storage);
     }
 
     private static InteractionResult onUseBlock(Player player, Level world, InteractionHand hand, BlockHitResult hit) {
-        if (prefs == null || !world.isClientSide() || hand != InteractionHand.MAIN_HAND) return InteractionResult.PASS;
+        if (prefs == null || automation.usingKey() || !world.isClientSide() || hand != InteractionHand.MAIN_HAND) return InteractionResult.PASS;
         BlockPos pos = hit.getBlockPos();
         if (!isVault(world.getBlockState(pos))) return InteractionResult.PASS;
         Minecraft client = Minecraft.getInstance();
@@ -240,7 +243,7 @@ public final class VaultClient {
         return state.getBlock() instanceof VaultBlock;
     }
 
-    private static boolean isOminous(BlockState state) {
+    static boolean isOminous(BlockState state) {
         return state.hasProperty(VaultBlock.OMINOUS) && Boolean.TRUE.equals(state.getValue(VaultBlock.OMINOUS));
     }
 

@@ -37,10 +37,16 @@ final class VaultForm {
                     index->options.refreshScope=VaultOptions.RefreshScope.values()[index]),
                 new Choice("刷新方式",modeLabels(),()->options.refreshMode.ordinal(),
                     index->options.refreshMode=VaultOptions.RefreshMode.values()[index]),
-                new Numeric("冷却时间","秒",VaultOptions.MIN_REFRESH_SECONDS,VaultOptions.MAX_REFRESH_SECONDS,1,false,
+                new Numeric("冷却时间（最长 100 天）","秒",VaultOptions.MIN_REFRESH_SECONDS,VaultOptions.MAX_REFRESH_SECONDS,1,false,
                     ()->options.refreshCooldownSeconds,value->options.refreshCooldownSeconds=value),
                 new Numeric("每日重置时刻","时",0,23,1,false,
                     ()->options.dailyResetHour,value->options.dailyResetHour=value))),
+            new Section("自动化",List.of(
+                new Toggle("自动开启追踪的宝库",()->options.autoOpen,v->options.autoOpen=v),
+                new Numeric("操作范围","格",1,64,1,true,()->options.openRange,v->options.openRange=v),
+                new Toggle("快捷潜影盒补充钥匙",()->options.quickShulker,v->options.quickShulker=v),
+                new Toggle("宝库附近自动丢弃试炼垃圾",()->options.autoDrop,v->options.autoDrop=v),
+                new Trash("丢弃物品",()->options.trashItems,options::setTrashItems))),
             new Section("按键",List.of(new Key("启动或停止","vault")))
         ));
     }

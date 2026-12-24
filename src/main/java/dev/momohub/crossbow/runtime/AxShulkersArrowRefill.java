@@ -54,8 +54,10 @@ public final class AxShulkersArrowRefill {
 
     public static void configure(Preferences settings) { prefs=settings; }
 
+    public static boolean busy() { return state!=State.IDLE; }
+
     public static boolean shouldFire(Minecraft client) {
-        if(prefs==null) return false;
+        if(prefs==null || dev.momohub.vault.runtime.VaultRefill.busy()) return false;
         LocalPlayer player=client.player;
         if(owner!=player) { resetState(); owner=player; }
         boolean enabled=prefs.active("crossbow") && player!=null && player.isAlive()
