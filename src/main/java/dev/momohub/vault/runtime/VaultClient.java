@@ -279,13 +279,13 @@ public final class VaultClient {
         Vec3 start=routeOrigin;
         for(var key:route) {
             Vec3 end=new Vec3(key.x()+.5,key.y()+.5,key.z()+.5);
-            drawRouteSegment(graphics,renderer,cameraPos,forward,start,end,width,height);
+            drawWorldLine(graphics,renderer,cameraPos,forward,start,end,width,height,VaultColors.opaque(VaultColors.CYAN));
             start=end;
         }
     }
 
-    private static void drawRouteSegment(GuiGraphicsExtractor graphics,GameRenderer renderer,Vec3 cameraPos,
-                                        Vector3f forward,Vec3 start,Vec3 end,int width,int height) {
+    public static void drawWorldLine(GuiGraphicsExtractor graphics,GameRenderer renderer,Vec3 cameraPos,
+                                     Vector3f forward,Vec3 start,Vec3 end,int width,int height,int color) {
         double startDepth=depth(start,cameraPos,forward);
         double endDepth=depth(end,cameraPos,forward);
         if(startDepth<NEAR_DEPTH && endDepth<NEAR_DEPTH) return;
@@ -298,7 +298,7 @@ public final class VaultClient {
         var a=toScreen(renderer.projectPointToScreen(start),width,height);
         var b=toScreen(renderer.projectPointToScreen(end),width,height);
         if(a!=null && b!=null)
-            drawClippedLine(graphics,a.x,a.y,b.x,b.y,LINE_WIDTH,VaultColors.opaque(VaultColors.CYAN),width,height);
+            drawClippedLine(graphics,a.x,a.y,b.x,b.y,LINE_WIDTH,color,width,height);
     }
 
     private static double depth(Vec3 point,Vec3 cameraPos,Vector3f forward) {

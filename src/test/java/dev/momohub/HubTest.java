@@ -2,6 +2,8 @@ package dev.momohub;
 
 import dev.momohub.ui.Hub;
 import dev.momohub.ui.ConfigForm;
+import dev.momohub.players.PlayerOptions.Detail;
+import dev.momohub.players.PlayerOptions.Slot;
 import dev.momohub.trade.TradeOptions;
 import dev.momohub.vault.VaultColors;
 import dev.momohub.vault.VaultOptions;
@@ -51,15 +53,16 @@ class HubTest {
         var view=new Hub(p,new Updates(null,null),()->{});
         view.paint(canvas);
         assertTrue(view.click(74,269,0));
-        assertTrue(view.drag(518,478));
+        assertTrue(view.drag(518,436));
         view.paint(canvas);
         assertEquals(Feature.ALL,p.ordered());
-        assertTrue(view.release(518,478,0));
+        assertTrue(view.release(518,436,0));
         view.paint(canvas);
         var saved=Preferences.load(config);
         assertEquals("soul",saved.ordered().getFirst().id());
         assertEquals("shulker",saved.ordered().get(7).id());
-        assertEquals("store",saved.ordered().getLast().id());
+        assertEquals("store",saved.ordered().get(8).id());
+        assertEquals("beacon",saved.ordered().getLast().id());
         assertEquals("Ctrl+G",saved.shortcuts.get("shulker"));
         assertTrue(saved.enabled.contains("shulker") && saved.favorites.contains("shulker"));
         view.click(661,113,0);
@@ -73,17 +76,17 @@ class HubTest {
 
     @Test void onlySixDotsStartDragging() {
         paint();
-        hub.move(73,405);
+        hub.move(73,374);
         assertTrue(hub.overGrip());
-        click(73,405);
-        hub.move(73,375);
+        click(73,374);
+        hub.move(73,345);
         assertFalse(hub.overGrip());
-        hub.move(180,405);
-        assertTrue(hub.click(180,405,0));
+        hub.move(180,374);
+        assertTrue(hub.click(180,374,0));
         assertFalse(hub.overGrip());
         assertFalse(hub.holding());
-        assertFalse(hub.drag(518,478));
-        hub.release(518,478,0);
+        assertFalse(hub.drag(518,436));
+        hub.release(518,436,0);
         paint();
         click(674,312);
         assertFalse(hub.snowVisible());
@@ -146,7 +149,7 @@ class HubTest {
         Files.writeString(file,"{\"order\":[\"soul\",\"soul\",\"old\"],\"scale\":85}");
         var recovered=Preferences.load(file);
         assertEquals(85,recovered.scale);
-        assertEquals(9,recovered.ordered().size());
+        assertEquals(12,recovered.ordered().size());
         assertEquals("soul",recovered.ordered().getFirst().id());
         assertTrue(recovered.ordered().containsAll(Feature.ALL));
         Files.writeString(file,"{\"favorites\":[\"trade\"]}");
@@ -169,10 +172,10 @@ class HubTest {
         assertFalse(hub.needsPaint());
         assertTrue(prefs.shortcuts.isEmpty());
         assertTrue(prefs.enabled.isEmpty());
-        assertEquals(9,Feature.ALL.size());
+        assertEquals(12,Feature.ALL.size());
         for(int i=0;i<Feature.ALL.size();i++) {
             String id=Feature.ALL.get(i).id();
-            int x=(i%2)*354, y=259+(i/2)*73;
+            int x=(i%2)*354, y=250+(i/2)*62;
             click(x+360,y);
             assertTrue(prefs.active(id));
             click(x+272,y);
@@ -236,7 +239,7 @@ class HubTest {
         click(620,476); click(404,346);
         assertEquals(2,prefs.size);
         click(435,113);
-        click(354,481);
+        click(354,436);
         assertTrue(prefs.enabled.contains("reply"));
     }
 
@@ -256,7 +259,7 @@ class HubTest {
 
     @Test void arrowsWrapToBindingsAndSearchOpensSwitchOnlyModule() {
         paint();
-        click(583,441);
+        click(583,374);
         hub.arrow(-1);
         paint();
         click(575,312);
@@ -302,7 +305,7 @@ class HubTest {
     @Test void reusableListAndMultipleChoiceEditorsKeepChangesAcrossPages() {
         prefs.tradeOptions().customProfessions="甲,乙,丙,丁";
         paint();
-        click(583,355); click(318,245); click(614,312);
+        click(583,312); click(318,245); click(614,312);
         hub.type("戊"); hub.enter(); paint();
         assertEquals("戊",TradeOptions.list(prefs.trade.customProfessions).getLast());
         click(650,257);
@@ -317,7 +320,7 @@ class HubTest {
 
     @Test void cameraReadsReachByDefaultAndKeepsManualValues() {
         paint();
-        click(546,478);
+        click(546,436);
         click(318,245);
         var o=prefs.soulOptions();
         assertTrue(o.autoReach);
@@ -339,7 +342,7 @@ class HubTest {
 
     @Test void vaultAutomationForm() {
         paint();
-        click(229,441);
+        click(229,374);
         click(488,245);
         click(674,312);
         click(674,367);
@@ -360,7 +363,7 @@ class HubTest {
 
     @Test void vaultTrashGroupsToggleIndependentlyAndScroll() {
         paint();
-        click(229,441); click(488,245); click(674,532);
+        click(229,374); click(488,245); click(674,532);
         var o=prefs.vaultOptions();
         assertEquals(3,hub.itemIcons().size());
         click(741,279); // collapsed 方块类
@@ -389,7 +392,7 @@ class HubTest {
 
     @Test void cameraUsesRealStateAndAuxiliaryHotkeys() {
         paint();
-        click(707,478);
+        click(707,436);
         assertFalse(prefs.active("soul"));
         var camera=new TestCamera();
         prefs.camera=camera;
@@ -409,7 +412,7 @@ class HubTest {
     }
 
     @Test void replyEditorSupportsCommandsOrderingAndDeletion() {
-        paint(); click(137,478);
+        paint(); click(137,436);
         var rules=prefs.replyOptions().rules;
         assertEquals(1,rules.size());
         assertEquals("example",rules.getFirst().name);
@@ -463,7 +466,7 @@ class HubTest {
     }
 
     @Test void resettingOneRuleControlLeavesItsNeighborAlone() {
-        paint(); click(137,478);
+        paint(); click(137,436);
         var rule=prefs.replyOptions().rules.getFirst();
         click(680,422);
         assertTrue(hub.click(680,422,1)); paint(); click(650,442);
@@ -479,6 +482,137 @@ class HubTest {
         click(370,552);
         assertTrue(rule.replies.isEmpty());
         assertFalse(rule.regex.isEmpty());
+    }
+
+    @Test void playerDisplayCanHideOnlySelectedSlotsAndShowOnlySelectedDetails() {
+        paint();
+        click(520,498);
+        click(706,185);
+        assertTrue(prefs.active("players"));
+        var o=prefs.players;
+        assertFalse(o.hideId);
+        assertTrue(o.hidden.isEmpty());
+        assertFalse(o.showDetails(false));
+        assertTrue(o.showDetails(true));
+        click(674,312);
+        click(610,367);
+        click(400,260);
+        hub.scroll(400,260,-1);
+        paint();
+        click(400,432);
+        click(752,193);
+        assertTrue(o.hideId);
+        assertEquals(java.util.Set.of(Slot.HEAD, Slot.MAIN_HAND),o.hidden);
+        assertTrue(o.hideHand(true));
+        assertFalse(o.hideHand(false));
+        click(674,422);
+        assertFalse(o.showDetails(true));
+        assertTrue(o.hideId && o.hideHand(true));
+        click(674,422);
+        assertTrue(o.showDetails(true));
+        click(211,245);
+        assertFalse(o.details.contains(Detail.DISTANCE));
+        click(674,422);
+        click(674,477);
+        click(610,367);
+        click(688,489);
+        assertFalse(o.showDetails(true));
+        click(400,260);
+        click(400,389);
+        assertEquals(java.util.Set.of(Detail.HEALTH, Detail.DISTANCE),o.details);
+        click(400,389);
+        click(752,193);
+        click(674,422);
+        assertEquals(java.util.Set.of(Detail.HEALTH, Detail.ARMOR),o.details);
+        click(610,312);
+        click(400,303);
+        assertTrue(o.showDetails(false));
+        click(318,245);
+        click(575,312);
+        hub.capture("H");
+        assertEquals(java.util.Map.of("players","H"),prefs.shortcuts);
+        assertFalse(prefs.toggle("players"));
+        assertTrue(prefs.toggle("players"));
+        assertTrue(o.showAll && o.hideId && o.hideHand(true));
+    }
+
+    @Test void playerTagSizeCanBeAdjustedSavedAndReset(@TempDir Path dir) throws Exception {
+        paint();
+        click(520,498);
+        var o=prefs.players;
+        assertEquals(100,o.labelScale);
+        drag(510,477,451,477);
+        assertEquals(50,o.labelScale);
+        drag(510,477,612,477);
+        assertEquals(200,o.labelScale);
+        click(534,477);
+        assertEquals(125,o.labelScale);
+        assertEquals(70,o.backgroundTransparency);
+        assertEquals(100,prefs.scale);
+        var file=dir.resolve("momohub.json");
+        Files.writeString(file,"{\"players\":{\"labelScale\":500}}");
+        var p=Preferences.load(file);
+        assertEquals(200,p.players.labelScale);
+        p.players.labelScale=75;
+        assertTrue(p.save());
+        assertEquals(75,Preferences.load(file).players.labelScale);
+        p.resetModule("players");
+        assertEquals(100,p.players.labelScale);
+    }
+
+    @Test void playerBackgroundSliderOnlyChangesTransparency(@TempDir Path dir) throws Exception {
+        paint();
+        click(520,498);
+        var o=prefs.players;
+        var before=java.util.Set.copyOf(o.details);
+        assertEquals(70,o.backgroundTransparency);
+        drag(560,532,612,532);
+        assertEquals(100,o.backgroundTransparency);
+        drag(560,532,451,532);
+        assertEquals(0,o.backgroundTransparency);
+        assertEquals(before,o.details);
+        assertTrue(o.showInfo);
+        var file=dir.resolve("momohub.json");
+        Files.writeString(file,"{\"players\":{\"backgroundTransparency\":120}}");
+        var p=Preferences.load(file);
+        assertEquals(100,p.players.backgroundTransparency);
+        p.players.backgroundTransparency=83;
+        assertTrue(p.save());
+        assertEquals(83,Preferences.load(file).players.backgroundTransparency);
+        p.resetModule("players");
+        assertEquals(70,p.players.backgroundTransparency);
+    }
+
+    @Test void playerDisplayPersistsAndResetsIndependently(@TempDir Path dir) throws Exception {
+        Path file=dir.resolve("momohub.json");
+        Files.writeString(file,"""
+            {"enabled":["store"],"shortcuts":{"store":"G"},"players":{"hidden":["HEAD","unknown"],"details":null}}
+            """);
+        var p=Preferences.load(file);
+        assertFalse(p.active("players"));
+        assertEquals(70,p.players.backgroundTransparency);
+        assertEquals(100,p.players.labelScale);
+        assertEquals(java.util.Set.of(Slot.HEAD),p.players.hidden);
+        assertTrue(p.players.details.isEmpty());
+        p.toggle("players");
+        p.shortcuts.put("players","H");
+        p.players.showAll=true;
+        p.players.hideId=true;
+        p.players.hidden=java.util.EnumSet.allOf(Slot.class);
+        assertTrue(p.save());
+        var saved=Preferences.load(file);
+        assertTrue(saved.active("players"));
+        assertEquals("H",saved.shortcuts.get("players"));
+        assertTrue(saved.players.hideId && saved.players.showAll);
+        assertEquals(6,saved.players.hidden.size());
+        assertFalse(saved.players.showDetails(true));
+        saved.resetModule("players");
+        assertFalse(saved.active("players"));
+        assertEquals(java.util.Map.of("store","G"),saved.shortcuts);
+        assertTrue(saved.active("store"));
+        assertEquals(java.util.Set.of(Detail.HEALTH, Detail.LATENCY, Detail.MODE, Detail.HANDS, Detail.ARMOR),saved.players.details);
+        assertTrue(saved.players.hidden.isEmpty());
+        assertFalse(saved.players.hideId || saved.players.showAll);
     }
 
     @Test void ghastFormFollowsConfigDesign(@TempDir Path dir) throws Exception {
@@ -531,8 +665,8 @@ class HubTest {
         assertEquals(20,p.trade.villagerCooldownTicks);
         var view=new Hub(p,new Updates(null,null),()->{});
         view.paint(canvas);
-        assertTrue(view.click(583,355,0));
-        view.release(583,355,0);
+        assertTrue(view.click(583,312,0));
+        view.release(583,312,0);
         view.paint(canvas);
         assertTrue(view.click(707,185,0));
         assertTrue(p.active("trade"));
@@ -629,8 +763,8 @@ class HubTest {
         var view=new Hub(p,new Updates(null,null),()->{});
         view.paint(canvas);
         // 第 5 个功能在第一列第三行；点击名称打开配置页。
-        assertTrue(view.click(229,441,0));
-        view.release(229,441,0);
+        assertTrue(view.click(229,374,0));
+        view.release(229,374,0);
         view.paint(canvas);
         assertTrue(view.click(707,185,0));
         assertTrue(p.active("vault"));
@@ -888,7 +1022,7 @@ class HubTest {
         assertFalse(data.store.cushion);
         assertEquals(32,data.store.radius);
         view.paint(canvas);
-        for(int[] point:new int[][]{{133,551},{707,312},{707,422},{347,477}}) {
+        for(int[] point:new int[][]{{133,498},{707,312},{707,422},{347,477}}) {
             assertTrue(view.click(point[0],point[1],0));
             view.release(point[0],point[1],0);
             view.paint(canvas);

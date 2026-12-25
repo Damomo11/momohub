@@ -127,6 +127,9 @@ public final class Hub {
         return switch(id) {
             case "carpet" -> CarpetForm.create(p.carpetOptions());
             case "ghast" -> GhastForm.create(p.ghastOptions());
+            case "players" -> PlayerForm.create(p.players);
+            case "trident","beacon" -> new ConfigForm(List.of(
+                new Section("使用与按键",List.of(new Key("启动或停止",id)))));
             case "trade" -> TradeForm.create(p.tradeOptions());
             case "vault" -> VaultForm.create(p.vaultOptions(),p.calculateVaultPath,p.clearVaultPath);
             case "soul" -> SoulForm.create(p.soulOptions());
@@ -297,6 +300,7 @@ public final class Hub {
     private static final int ROW_W=341, COL=354;
 
     private Rectangle slot(int i) {
+        if(shown.size()>10) return new Rectangle(52+(i%2)*COL,219+(i/2)*62,ROW_W,62);
         if(shown.size()>8) {
             int height=70+3*prefs.size;
             return new Rectangle(52+(i%2)*COL,405+(i/2-2)*height-height/2,ROW_W,height);
@@ -816,7 +820,7 @@ public final class Hub {
         }
         List<Section> sections=forms.get(formFeature.id()).sections();
         int x=55;
-        int tabWidth=Math.min(99,683/sections.size()-8);
+        int tabWidth=sections.size()==1?128:Math.min(99,683/sections.size()-8);
         for(int i=0;i<sections.size();i++) {
             int index=i;
             boolean hot=target("section"+i,x,224,tabWidth,42,()->selectSection(index));
@@ -829,6 +833,16 @@ public final class Hub {
         List<Row> rows=sections.get(section).rows();
         for(int i=formOffset;i<Math.min(rows.size(),formOffset+5);i++)
             configRow(p,rows.get(i),i,312+(i-formOffset)*55);
+        if(formFeature.id().equals("trident")) {
+            p.label("在水中或雨中，按住使用键（默认右键）连续发动激流。",73,378,18,SUB);
+            p.label("蓄满自动释放，松开停止连发。普通三叉戟仍由你手动投掷。",73,418,18,SUB);
+        }
+        if(formFeature.id().equals("beacon")) {
+            p.label("主手拿信标瞄准地面中心，右键锁定投影并开工。",73,378,18,SUB);
+            p.label("满级底座需要 164 个铁块或绿宝石块，已有底座可续建。",73,418,18,SUB);
+            p.label("自行走近高亮位置，切换物品停止。潜行右键可正常放置。",73,458,18,SUB);
+            p.label("完工后自动放上信标，右键信标自行选择效果。",73,498,18,SUB);
+        }
         if(formFeature.id().equals("reply") && section==0 && !prefs.replyOptions().rules.isEmpty())
             p.label("捕获组示例：收到 hello Alex 时，(.+) 捕获 Alex，hi $1 就会变成 hi Alex。",73,575,16,SUB);
         if(formOffset>0) configButton(p,"formPrevious",536,559,94,"上一页",()->formOffset-=5);

@@ -5,6 +5,7 @@ import dev.momohub.trade.runtime.TradeClient;
 import dev.momohub.vault.runtime.VaultClient;
 import dev.momohub.ui.HubScreen;
 import dev.momohub.store.runtime.StoreClient;
+import dev.momohub.players.runtime.PlayerDisplay;
 import com.mojang.brigadier.arguments.IntegerArgumentType;
 import com.mojang.brigadier.builder.RequiredArgumentBuilder;
 import dev.momohub.ui.Art;
@@ -49,6 +50,8 @@ public final class MomoHub implements ClientModInitializer {
         FlightClient.configure(settings);
         TradeClient.configure(settings);
         VaultClient.configure(settings);
+        PlayerDisplay.configure(settings);
+        dev.momohub.assist.runtime.AssistClient.configure(settings);
         StoreClient.configure(settings,loader.getConfigDir().resolve("momohub-store"));
         var carpet=new CarpetSession(settings,loader);
         var origin=loader.getModContainer("momohub").orElseThrow().getOrigin();

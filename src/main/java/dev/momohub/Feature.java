@@ -22,7 +22,10 @@ public record Feature(String id, String name, Group group, String keywords, int 
         new Feature("crossbow", "自动弩", Group.AUTOMATION, "zidongnu zdn crossbow", 0xFFBF64),
         new Feature("reply", "自动回复", Group.AUTOMATION, "基于按钮命令的自动回复 anniu mingling zidonghuifu zdhf command reply", 0xFB8BAF),
         new Feature("soul", "灵魂出窍加强", Group.EXPLORE, "linghunchuqiaojiaqiang lhcqjq freecam camera", 0x9C9BFF),
-        new Feature("store", "木桶仓库", Group.ASSIST, "全物品 存取 库存 mutongcangku mtck store barrel servux", 0xEDAB56)
+        new Feature("store", "木桶仓库", Group.ASSIST, "全物品 存取 库存 mutongcangku mtck store barrel servux", 0xEDAB56),
+        new Feature("players", "玩家显示", Group.ASSIST, "隐藏id 名牌 皮肤 盔甲 装备 附魔 主手 副手 生命 距离 延迟 游戏模式 wanjiaxianshi wjxs nametag armor ping", 0x69D4CA),
+        new Feature("trident", "三叉戟加强", Group.ASSIST, "激流 连发 sanchajijiaqiang scjjq jiliu riptide", 0x55B7EE),
+        new Feature("beacon", "信标部署助手", Group.AUTOMATION, "底座 投影 铁块 绿宝石块 xinbiaobushuzhushou xbbszs", 0x50CEAE)
     );
 
     public boolean toggleOnly() { return this==SHULKER; }

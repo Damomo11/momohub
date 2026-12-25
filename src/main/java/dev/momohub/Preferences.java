@@ -7,6 +7,7 @@ import dev.momohub.reply.ReplyQueue;
 import dev.momohub.soul.SoulOptions;
 import dev.momohub.soul.SoulEngine;
 import dev.momohub.ghast.GhastOptions;
+import dev.momohub.players.PlayerOptions;
 import dev.momohub.trade.TradeOptions;
 import dev.momohub.vault.VaultOptions;
 import com.google.gson.Gson;
@@ -35,6 +36,7 @@ public final class Preferences {
     public boolean feedback = true;
     public CarpetOptions carpet;
     public GhastOptions ghast;
+    public PlayerOptions players = new PlayerOptions();
     public TradeOptions trade;
     public VaultOptions vault;
     public CrossbowOptions crossbow;
@@ -117,6 +119,7 @@ public final class Preferences {
         shortcuts.remove(id);
         switch(id) {
             case "store" -> store=new StoreOptions();
+            case "players" -> players=new PlayerOptions();
             case "soul" -> {
                 shortcuts.keySet().removeIf(k->k.startsWith("soul."));
                 if(camera!=null) camera.disconnect();
@@ -179,6 +182,8 @@ public final class Preferences {
             }
         }
         value.file = file;
+        if(value.players==null) value.players=new PlayerOptions();
+        value.players.normalize();
         if(value.store==null) value.store=new StoreOptions();
         value.store.radius=Math.clamp(value.store.radius,1,128);
         value.store.reach=Math.clamp(value.store.reach,1,64);

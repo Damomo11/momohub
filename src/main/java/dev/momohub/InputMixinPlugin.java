@@ -7,7 +7,7 @@ import org.objectweb.asm.tree.ClassNode;
 import org.spongepowered.asm.mixin.extensibility.IMixinConfigPlugin;
 import org.spongepowered.asm.mixin.extensibility.IMixinInfo;
 
-/** Selects input and crossbow hooks for the running game version on the client. */
+/** Selects client hooks for the running game version. */
 public final class InputMixinPlugin implements IMixinConfigPlugin {
     @Override public List<String> getMixins() {
         var loader = FabricLoader.getInstance();
@@ -18,7 +18,8 @@ public final class InputMixinPlugin implements IMixinConfigPlugin {
     static List<String> select(String game, boolean client) {
         String prefix=VersionAdapter.variant(game);
         return client ? List.of(prefix+"KeyboardMixin",prefix+"CrossbowMixin",prefix+"RefillScreenMixin",
-            prefix+"StorePacketMixin",prefix+"StoreChannelMixin",prefix+"StoreWalkInputMixin") : List.of();
+            prefix+"StorePacketMixin",prefix+"StoreChannelMixin",prefix+"StoreWalkInputMixin",
+            prefix+"PlayerRendererMixin",prefix+"PlayerHandsMixin",prefix+"BeaconBlockMixin") : List.of();
     }
 
     @Override public void onLoad(String pkg) {}

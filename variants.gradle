@@ -31,6 +31,8 @@ subprojects { variant ->
             include '**/IslandScreen.java','**/MomoHub.java','**/GhastServer.java','**/ModMenuBridge.java','**/HubScreen.java','**/Keys.java'
             include '**/crossbow/runtime/*.java','**/reply/runtime/*.java'
             include '**/store/runtime/*.java'
+            include '**/players/runtime/*.java'
+            include '**/assist/runtime/*.java'
             if(legacyBuild) include '**/network/ServuxNbt.java'
             include '**/shulker/*.java','**/mixin/*.java','**/ghast/runtime/*.java','**/trade/runtime/*.java','**/vault/runtime/*.java'
             filteringCharset='UTF-8'
@@ -39,6 +41,8 @@ subprojects { variant ->
                    .replace('dev.momohub.crossbow.runtime', "dev.momohub.$suffix"+'.crossbow.runtime')
                    .replace('dev.momohub.reply.runtime', "dev.momohub.$suffix"+'.reply.runtime')
                    .replace('dev.momohub.store.runtime', "dev.momohub.$suffix"+'.store.runtime')
+                   .replace('dev.momohub.players.runtime', "dev.momohub.$suffix"+'.players.runtime')
+                   .replace('dev.momohub.assist.runtime', "dev.momohub.$suffix"+'.assist.runtime')
                    .replace('dev.momohub.shulker.', "dev.momohub.${suffix}.shulker.")
                    .replace('package dev.momohub.shulker;', "package dev.momohub.${suffix}.shulker;")
                    .replace('dev.momohub.ghast.runtime.', "dev.momohub.${suffix}.ghast.runtime.")
@@ -64,6 +68,7 @@ subprojects { variant ->
                        .replace('g.itemDecorations(', 'g.renderItemDecorations(')
                        .replace('c.nonEmptyItemCopyStream()', 'c.nonEmptyStream()')
                        .replace('g.text(font,', 'g.drawString(font,')
+                       .replace('state.getLightDampening()', 'state.getLightBlock()')
                        .replace('player.sendOverlayMessage(text);','player.displayClientMessage(text, true);')
                        .replace('method = {"tick", "sendChanges"}','method = "tick"')
                        .replace('net.minecraft.client.renderer.state.level.CameraRenderState',
@@ -84,17 +89,21 @@ subprojects { variant ->
                        .replace('g.blit(snow.getTextureView(),sampler,','g.blit(SNOW_ID,')
                        .replace('new DynamicTexture(label,w,h,true);',
                            'new DynamicTexture(label,w,h,true) { { sampler=RenderSystem.getSamplerCache().getClampToEdge(FilterMode.LINEAR); } };')
-                    // HappyGhastRenderer still uses extractRenderState in 1.21.11 (the blanket rename above is for Screen).
+                    // Entity renderers still use extractRenderState (the blanket rename above is for Screen).
                     s=s.replace('"render(Lnet/minecraft/world/entity/animal/happyghast/HappyGhast;',
                         '"extractRenderState(Lnet/minecraft/world/entity/animal/happyghast/HappyGhast;')
+                       .replace('"render(Lnet/minecraft/world/entity/Avatar;', '"extractRenderState(Lnet/minecraft/world/entity/Avatar;')
                     if(s.contains('var sampler=')) return null
                 } else {
                     s=s.replace('@Mixin(Minecraft.class) // screen owner','@Mixin(net.minecraft.client.gui.Gui.class)')
                     s=s.replace('client.screen','client.gui.screen()').replace('api.client.gui.screen().v1','api.client.screen.v1').replace('client.setScreen(','client.gui.setScreen(')
                        .replace('minecraft.setScreen(','minecraft.gui.setScreen(').replace('client.gui.setOverlayMessage','client.gui.hud.setOverlayMessage')
                     if(suffix=='v262' || suffix=='v263') s=s.replace('renderer.getMainCamera()','renderer.mainCamera()')
+                        .replace('client.options.hideGui','client.gui.hud.isHidden()')
+                        .replace('"renderArmWithItem"', '"submitArmWithItem"')
                 }
                 if(suffix=='v263') s=s.replace('com.mojang.blaze3d.textures.FilterMode','com.mojang.renderpearl.api.textures.FilterMode')
+                    .replace('ItemInHandRenderer', 'FirstPersonHandsAndItemsRenderer')
                     .replace('isKeyDown(client.getWindow(),','isKeyDown(')
                 return s
             }

@@ -105,7 +105,7 @@ class InteractionTest {
     }
 
     @Test void numericInlineScrollBlurCancelAndResetOneRow() {
-        paint(); click(585,352);
+        paint(); click(585,312);
         prefs.trade.sneak=true;
         click(655,367);
         assertEquals("5",view.copy());
@@ -130,21 +130,21 @@ class InteractionTest {
         prefs.trade.sneak=true;
         prefs.toggle("crossbow");
         paint();
-        right(525,441);
+        right(525,374);
         click(775,250);
         assertEquals(12,prefs.crossbow.amount);
-        right(525,441); click(562,461);
+        right(525,374); click(562,394);
         assertEquals(64,prefs.crossbow.amount);
         assertFalse(prefs.active("crossbow"));
         assertTrue(prefs.favorites.contains("crossbow"));
         assertTrue(prefs.trade.sneak);
         assertEquals(Map.of("hub","右Ctrl"),prefs.shortcuts);
-        click(515,441); click(654,367); view.type("32"); view.enter();
+        click(515,374); click(654,367); view.type("32"); view.enter();
         assertEquals(32,prefs.crossbow.amount);
     }
 
     @Test void multiChoiceScrollAllNoneAndLastItem() {
-        paint(); click(570,355); click(612,312);
+        paint(); click(570,312); click(612,312);
         click(565,486);
         assertEquals(15,VillagerProfessionCatalog.builtinSelection(prefs.trade.villagerProfession).size());
         click(696,486);

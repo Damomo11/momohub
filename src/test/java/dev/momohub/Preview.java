@@ -18,21 +18,21 @@ public final class Preview {
     public static void main(String[] args) throws Exception {
         Files.createDirectories(DIR);
         render("overview");
-        click(141,551);
+        click(141,498);
         render("store-settings");
         HUB.escape();
         HUB.paint(canvas);
         click(361,269);
-        click(708,355);
+        click(708,312);
         click(312,269);
         click(274,269);
         HUB.capture("Ctrl+G");
         render("example");
         if(args.length>0 && args[0].equals("video")) video();
         HUB.click(74,269,0);
-        HUB.drag(478,351);
+        HUB.drag(478,312);
         render("drag");
-        HUB.release(478,351,0);
+        HUB.release(478,312,0);
         render("sorted");
         PREFS.resetOrder(); HUB.paint(canvas);
         click(671,112);
@@ -44,7 +44,7 @@ public final class Preview {
         click(210,190);
         render("updates");
         click(435,112);
-        click(133,478);
+        click(133,436);
         render("detail");
         HUB.escape();
         HUB.paint(canvas);
@@ -62,7 +62,7 @@ public final class Preview {
         render("ghast-keys");
         HUB.escape();
         HUB.paint(canvas);
-        click(583,355);
+        click(583,312);
         render("trade-targets");
         click(612,312);
         click(401,262);
@@ -84,7 +84,7 @@ public final class Preview {
         render("trade-keys");
         HUB.escape();
         HUB.paint(canvas);
-        click(229,441);
+        click(229,374);
         render("vault-display");
         click(211,245);
         render("vault-tracer");
@@ -107,11 +107,11 @@ public final class Preview {
         render("vault-keys");
         HUB.escape();
         HUB.paint(canvas);
-        click(583,441);
+        click(583,374);
         render("crossbow");
         HUB.escape();
         HUB.paint(canvas);
-        click(546,478);
+        click(546,436);
         render("soul");
         click(318,245);
         render("soul-reach");
@@ -119,7 +119,7 @@ public final class Preview {
         render("soul-keys");
         HUB.escape();
         HUB.paint(canvas);
-        click(133,478);
+        click(133,436);
         render("reply");
         click(608,532);
         render("reply-preview");

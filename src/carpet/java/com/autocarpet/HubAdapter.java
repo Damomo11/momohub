@@ -10,14 +10,19 @@ import static dev.momohub.carpet.CarpetOptions.Value.*;
 
 public final class HubAdapter implements CarpetSession.Engine {
     private final CartographerModule module=new CartographerModule();
+    private final MapReview review=new MapReview(module);
     private boolean started;
 
     @Override public void installPlatform() { SchematicQueue.installPlatform(); }
     @Override public void checkWorld() { module.checkWorld(); }
     @Override public boolean running() { return module.isEnabled(); }
-    @Override public void stop() { if(running()) module.toggle(); }
+    @Override public void stop() {
+        review.reset();
+        if(running()) module.toggle();
+    }
 
     @Override public void start(CarpetOptions options) {
+        review.reset();
         module.printRange.set(options.get(COLUMNS));
         module.printerRange.set(options.get(REACH));
         module.printerCount.set(options.get(BATCH));
@@ -35,10 +40,14 @@ public final class HubAdapter implements CarpetSession.Engine {
     }
 
     @Override public void tick(boolean screenOpen) {
+        if(review.waiting(screenOpen)) return;
         if(!screenOpen) {
             if(module.isWalkingState()) Rotations.tick();
             BlockActions.tickBreaking();
         }
+        var before=module.debugState();
         module.onTick();
+        if(before==CartographerModule.State.DRAW && module.debugState()==CartographerModule.State.LOCK)
+            review.begin();
     }
 }
