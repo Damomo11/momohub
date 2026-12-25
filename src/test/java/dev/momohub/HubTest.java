@@ -53,10 +53,10 @@ class HubTest {
         var view=new Hub(p,new Updates(null,null),()->{});
         view.paint(canvas);
         assertTrue(view.click(74,269,0));
-        assertTrue(view.drag(518,436));
+        assertTrue(view.drag(518,478));
         view.paint(canvas);
         assertEquals(Feature.ALL,p.ordered());
-        assertTrue(view.release(518,436,0));
+        assertTrue(view.release(518,478,0));
         view.paint(canvas);
         var saved=Preferences.load(config);
         assertEquals("soul",saved.ordered().getFirst().id());
@@ -76,17 +76,17 @@ class HubTest {
 
     @Test void onlySixDotsStartDragging() {
         paint();
-        hub.move(73,374);
+        hub.move(73,405);
         assertTrue(hub.overGrip());
-        click(73,374);
-        hub.move(73,345);
+        click(73,405);
+        hub.move(73,375);
         assertFalse(hub.overGrip());
-        hub.move(180,374);
-        assertTrue(hub.click(180,374,0));
+        hub.move(180,405);
+        assertTrue(hub.click(180,405,0));
         assertFalse(hub.overGrip());
         assertFalse(hub.holding());
-        assertFalse(hub.drag(518,436));
-        hub.release(518,436,0);
+        assertFalse(hub.drag(518,478));
+        hub.release(518,478,0);
         paint();
         click(674,312);
         assertFalse(hub.snowVisible());
@@ -175,7 +175,11 @@ class HubTest {
         assertEquals(12,Feature.ALL.size());
         for(int i=0;i<Feature.ALL.size();i++) {
             String id=Feature.ALL.get(i).id();
-            int x=(i%2)*354, y=250+(i/2)*62;
+            if(i>=10 && i%2==0) {
+                assertTrue(hub.scroll(400,350,-1));
+                paint();
+            }
+            int x=(i%2)*354, y=259+Math.min(4,i/2)*73;
             click(x+360,y);
             assertTrue(prefs.active(id));
             click(x+272,y);
@@ -239,7 +243,7 @@ class HubTest {
         click(620,476); click(404,346);
         assertEquals(2,prefs.size);
         click(435,113);
-        click(354,436);
+        click(354,478);
         assertTrue(prefs.enabled.contains("reply"));
     }
 
@@ -259,7 +263,7 @@ class HubTest {
 
     @Test void arrowsWrapToBindingsAndSearchOpensSwitchOnlyModule() {
         paint();
-        click(583,374);
+        click(583,405);
         hub.arrow(-1);
         paint();
         click(575,312);
@@ -320,7 +324,7 @@ class HubTest {
 
     @Test void cameraReadsReachByDefaultAndKeepsManualValues() {
         paint();
-        click(546,436);
+        click(546,478);
         click(318,245);
         var o=prefs.soulOptions();
         assertTrue(o.autoReach);
@@ -342,7 +346,7 @@ class HubTest {
 
     @Test void vaultAutomationForm() {
         paint();
-        click(229,374);
+        click(229,405);
         click(488,245);
         click(674,312);
         click(674,367);
@@ -363,7 +367,7 @@ class HubTest {
 
     @Test void vaultTrashGroupsToggleIndependentlyAndScroll() {
         paint();
-        click(229,374); click(488,245); click(674,532);
+        click(229,405); click(488,245); click(674,532);
         var o=prefs.vaultOptions();
         assertEquals(3,hub.itemIcons().size());
         click(741,279); // collapsed 方块类
@@ -392,7 +396,7 @@ class HubTest {
 
     @Test void cameraUsesRealStateAndAuxiliaryHotkeys() {
         paint();
-        click(707,436);
+        click(707,478);
         assertFalse(prefs.active("soul"));
         var camera=new TestCamera();
         prefs.camera=camera;
@@ -412,7 +416,7 @@ class HubTest {
     }
 
     @Test void replyEditorSupportsCommandsOrderingAndDeletion() {
-        paint(); click(137,436);
+        paint(); click(137,478);
         var rules=prefs.replyOptions().rules;
         assertEquals(1,rules.size());
         assertEquals("example",rules.getFirst().name);
@@ -466,7 +470,7 @@ class HubTest {
     }
 
     @Test void resettingOneRuleControlLeavesItsNeighborAlone() {
-        paint(); click(137,436);
+        paint(); click(137,478);
         var rule=prefs.replyOptions().rules.getFirst();
         click(680,422);
         assertTrue(hub.click(680,422,1)); paint(); click(650,442);
@@ -486,7 +490,7 @@ class HubTest {
 
     @Test void playerDisplayCanHideOnlySelectedSlotsAndShowOnlySelectedDetails() {
         paint();
-        click(520,498);
+        click(520,551);
         click(706,185);
         assertTrue(prefs.active("players"));
         var o=prefs.players;
@@ -538,7 +542,7 @@ class HubTest {
 
     @Test void playerTagSizeCanBeAdjustedSavedAndReset(@TempDir Path dir) throws Exception {
         paint();
-        click(520,498);
+        click(520,551);
         var o=prefs.players;
         assertEquals(100,o.labelScale);
         drag(510,477,451,477);
@@ -562,7 +566,7 @@ class HubTest {
 
     @Test void playerBackgroundSliderOnlyChangesTransparency(@TempDir Path dir) throws Exception {
         paint();
-        click(520,498);
+        click(520,551);
         var o=prefs.players;
         var before=java.util.Set.copyOf(o.details);
         assertEquals(70,o.backgroundTransparency);
@@ -763,8 +767,8 @@ class HubTest {
         var view=new Hub(p,new Updates(null,null),()->{});
         view.paint(canvas);
         // 第 5 个功能在第一列第三行；点击名称打开配置页。
-        assertTrue(view.click(229,374,0));
-        view.release(229,374,0);
+        assertTrue(view.click(229,405,0));
+        view.release(229,405,0);
         view.paint(canvas);
         assertTrue(view.click(707,185,0));
         assertTrue(p.active("vault"));
@@ -1022,7 +1026,7 @@ class HubTest {
         assertFalse(data.store.cushion);
         assertEquals(32,data.store.radius);
         view.paint(canvas);
-        for(int[] point:new int[][]{{133,498},{707,312},{707,422},{347,477}}) {
+        for(int[] point:new int[][]{{133,551},{707,312},{707,422},{347,477}}) {
             assertTrue(view.click(point[0],point[1],0));
             view.release(point[0],point[1],0);
             view.paint(canvas);

@@ -25,7 +25,7 @@ record BeaconOverlay(GuiGraphicsExtractor g,GameRenderer renderer,Vec3 eye,Vecto
         var font=client.font;
         String title=active?"信标 · "+(plan.layer==4?"顶部":"第 "+(plan.layer+1)+" 层")
             +" · "+(BeaconPlan.BASE.size()-plan.remaining)+"/164":"满级信标 · 9×9 底面 · 高 5 格";
-        String info=plan.status+(plan.warning || active?"":" · 右键开工");
+        String info=plan.status+(plan.warning || active?"":" · 中键开工");
         int y=Math.max(8,g.guiHeight()-85);
         g.text(font,title,(g.guiWidth()-font.width(title))/2,y,0xFFAAFFEB,true);
         g.text(font,info,(g.guiWidth()-font.width(info))/2,y+12,plan.warning?0xFFFFA28F:0xFFFFFFFF,true);

@@ -16,6 +16,8 @@ enum Glyph {
     BACK("M 15 5 L 8 12 L 15 19"),
     DOWN("M 6 9 L 12 15 L 18 9"),
     CHECK("M 4 12 L 10 18 L 21 6"),
+    EYE("M 2 12 Q 12 -2 22 12 Q 12 26 2 12 Z"),
+    HIDE("M 2 12 Q 12 -2 22 12 Q 12 26 2 12 Z M 3 3 L 21 21"),
     COPY("M 5 16 L 4 16 Q 2 16 2 14 L 2 4 Q 2 2 4 2 L 14 2 Q 16 2 16 4 L 16 5"),
     RELOAD("M 21 10 C 19 1 6 0 3 10 M 3 14 C 6 24 19 23 21 14 M 21 4 L 21 10 L 15 10 M 3 20 L 3 14 L 9 14"),
     GLOBE("M 2 12 L 22 12 M 12 2 Q 4 12 12 22 Q 20 12 12 2"),
@@ -34,6 +36,7 @@ enum Glyph {
         if(this==COPY) p.line(round(8,8,14,14,2),color,2);
         if(this==SLIDERS) {p.line(oval(7,3,6,6),color,2);p.line(oval(12,14,6,6),color,2);}
         if (this==SEARCH) p.line(oval(3,3,14.5,14.5),color,2);
+        if (this==EYE || this==HIDE) p.line(oval(9,9,6,6),color,2);
         if (this==INFO || this==GLOBE) p.line(oval(2,2,20,20),color,1.9);
         if (this==MOUSE) p.line(round(4,1,16,22,8),color,1.9);
         if (this==GRID) {

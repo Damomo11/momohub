@@ -29,6 +29,7 @@ public final class Preferences {
     public boolean automatic=true;
     public int mirror;
     public Set<String> favorites = new LinkedHashSet<>();
+    public Set<String> hiddenModules = new LinkedHashSet<>();
     public java.util.concurrent.CopyOnWriteArraySet<String> enabled = new java.util.concurrent.CopyOnWriteArraySet<>();
     public java.util.Map<String,String> shortcuts = new java.util.LinkedHashMap<>();
     public int scale = 100;
@@ -182,6 +183,7 @@ public final class Preferences {
             }
         }
         value.file = file;
+        if(value.hiddenModules==null) value.hiddenModules=new LinkedHashSet<>();
         if(value.players==null) value.players=new PlayerOptions();
         value.players.normalize();
         if(value.store==null) value.store=new StoreOptions();

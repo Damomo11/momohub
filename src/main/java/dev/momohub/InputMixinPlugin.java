@@ -19,7 +19,8 @@ public final class InputMixinPlugin implements IMixinConfigPlugin {
         String prefix=VersionAdapter.variant(game);
         return client ? List.of(prefix+"KeyboardMixin",prefix+"CrossbowMixin",prefix+"RefillScreenMixin",
             prefix+"StorePacketMixin",prefix+"StoreChannelMixin",prefix+"StoreWalkInputMixin",
-            prefix+"PlayerRendererMixin",prefix+"PlayerHandsMixin",prefix+"BeaconBlockMixin") : List.of();
+            prefix+"PlayerRendererMixin",prefix+"PlayerHandsMixin",prefix+"BeaconBlockMixin",
+            prefix+"BeaconMouseMixin",prefix+"TridentMixin") : List.of();
     }
 
     @Override public void onLoad(String pkg) {}

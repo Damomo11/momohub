@@ -18,7 +18,7 @@ public final class Preview {
     public static void main(String[] args) throws Exception {
         Files.createDirectories(DIR);
         render("overview");
-        click(141,498);
+        click(141,551);
         render("store-settings");
         HUB.escape();
         HUB.paint(canvas);
@@ -44,7 +44,7 @@ public final class Preview {
         click(210,190);
         render("updates");
         click(435,112);
-        click(133,436);
+        click(133,478);
         render("detail");
         HUB.escape();
         HUB.paint(canvas);
@@ -84,7 +84,7 @@ public final class Preview {
         render("trade-keys");
         HUB.escape();
         HUB.paint(canvas);
-        click(229,374);
+        click(229,405);
         render("vault-display");
         click(211,245);
         render("vault-tracer");
@@ -107,11 +107,11 @@ public final class Preview {
         render("vault-keys");
         HUB.escape();
         HUB.paint(canvas);
-        click(583,374);
+        click(583,405);
         render("crossbow");
         HUB.escape();
         HUB.paint(canvas);
-        click(546,436);
+        click(546,478);
         render("soul");
         click(318,245);
         render("soul-reach");
@@ -119,7 +119,7 @@ public final class Preview {
         render("soul-keys");
         HUB.escape();
         HUB.paint(canvas);
-        click(133,436);
+        click(133,478);
         render("reply");
         click(608,532);
         render("reply-preview");

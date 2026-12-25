@@ -122,6 +122,60 @@ class InteractionTest {
         assertTrue(prefs.trade.sneak);
     }
 
+    @Test void hidePersistsAndRestoresTheSameModule(@TempDir Path dir) throws Exception {
+        var file=Files.writeString(dir.resolve("settings.json"),"""
+            {"crossbow":{"amount":12},"enabled":["crossbow"],"favorites":["crossbow"],"shortcuts":{"crossbow":"H"}}
+            """);
+        var saved=Preferences.load(file);
+        assertTrue(saved.hiddenModules.isEmpty());
+        var home=new Hub(saved,new Updates(null,null),()->{});
+        home.paint(image);
+        assertTrue(home.click(525,405,1));
+        home.paint(image);
+        assertTrue(home.click(566,476,0));
+        var reloaded=Preferences.load(file);
+        assertEquals(Set.of("crossbow"),reloaded.hiddenModules);
+        assertTrue(reloaded.active("crossbow"));
+        assertEquals(12,reloaded.crossbow.amount);
+        assertEquals("H",reloaded.shortcuts.get("crossbow"));
+        assertTrue(reloaded.favorites.contains("crossbow"));
+        assertEquals(Feature.ALL,reloaded.ordered());
+        home=new Hub(reloaded,new Updates(null,null),()->{});
+        home.paint(image);
+        for(int category:new int[]{350,414}) {
+            home.click(category,188,0);
+            home.paint(image);
+            assertFalse(home.click(150,269,1));
+        }
+        home.click(490,188,0);
+        home.paint(image);
+        assertTrue(home.click(150,269,1));
+        home.paint(image);
+        assertTrue(home.click(210,340,0));
+        assertTrue(Preferences.load(file).hiddenModules.isEmpty());
+        assertTrue(reloaded.active("crossbow"));
+    }
+
+    @Test void scrollAndDragAcrossRows() {
+        paint();
+        assertTrue(view.scroll(311,345,-0.5));
+        assertTrue(view.scroll(311,345,-0.5));
+        paint();
+        click(714,551);
+        assertTrue(prefs.active("beacon"));
+        assertTrue(view.click(757,520,0));
+        assertTrue(view.drag(757,250));
+        assertTrue(view.release(757,250,0));
+        paint();
+        assertTrue(view.click(73,259,0));
+        assertTrue(view.drag(520,551));
+        assertTrue(view.scroll(520,551,-1));
+        paint();
+        assertTrue(view.release(520,551,0));
+        assertEquals("beacon",prefs.ordered().getFirst().id());
+        assertEquals("shulker",prefs.ordered().getLast().id());
+    }
+
     @Test void rightClickResetsOnlyChosenModulePreservingLayoutAndStar() {
         prefs.crossbow.amount=12;
         prefs.shortcuts.put("crossbow","Z+X");
@@ -130,16 +184,16 @@ class InteractionTest {
         prefs.trade.sneak=true;
         prefs.toggle("crossbow");
         paint();
-        right(525,374);
+        right(525,405);
         click(775,250);
         assertEquals(12,prefs.crossbow.amount);
-        right(525,374); click(562,394);
+        right(525,405); click(562,425);
         assertEquals(64,prefs.crossbow.amount);
         assertFalse(prefs.active("crossbow"));
         assertTrue(prefs.favorites.contains("crossbow"));
         assertTrue(prefs.trade.sneak);
         assertEquals(Map.of("hub","右Ctrl"),prefs.shortcuts);
-        click(515,374); click(654,367); view.type("32"); view.enter();
+        click(515,405); click(654,367); view.type("32"); view.enter();
         assertEquals(32,prefs.crossbow.amount);
     }
 

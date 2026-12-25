@@ -21,7 +21,6 @@ public final class AssistClient {
     private static Preferences prefs;
     private static BeaconBuild build;
     private static BeaconBuild preview;
-    private static boolean latched;
     private static BlockPos lastCenter;
     private static ClientLevel lastWorld;
 
@@ -42,7 +41,7 @@ public final class AssistClient {
     }
 
     private static BlockPos aim(Minecraft client) {
-        if(client.player.isShiftKeyDown() || !(client.hitResult instanceof BlockHitResult hit)
+        if(!(client.hitResult instanceof BlockHitResult hit)
             || hit.getType()!=HitResult.Type.BLOCK || client.level.getBlockState(hit.getBlockPos()).is(Blocks.BEACON))
             return null;
         var pos=hit.getBlockPos();
@@ -55,10 +54,9 @@ public final class AssistClient {
 
     public static boolean startDeployment(Minecraft client) {
         if(!playing(client) || !prefs.active("beacon") || !client.player.getMainHandItem().is(Items.BEACON)) return false;
-        if(build!=null || latched) return true;
+        if(build!=null) return true;
         var center=aim(client);
         if(center==null) return false;
-        latched=true;
         preview=new BeaconBuild(client,center);
         if(preview.inspect()) {
             build=preview;
@@ -72,8 +70,11 @@ public final class AssistClient {
         if(build!=null) build.confirm(pos,state);
     }
 
+    public static boolean tridentEnabled(net.minecraft.world.entity.player.Player player) {
+        return prefs!=null && prefs.active("trident") && player==Minecraft.getInstance().player;
+    }
+
     private static void tick(Minecraft client) {
-        if(!client.options.keyUse.isDown()) latched=false;
         var player=client.player;
         preview=null;
         if(lastWorld!=client.level) {
@@ -87,7 +88,7 @@ public final class AssistClient {
         // before sending release. Vanilla restarts use while the key stays down.
         if(prefs.active("trident") && client.options.keyUse.isDown() && player.isUsingItem()
             && player.getUseItem().is(Items.TRIDENT) && player.getTicksUsingItem()>TridentItem.THROW_THRESHOLD_TIME
-            && player.isInWaterOrRain() && EnchantmentHelper.getTridentSpinAttackStrength(player.getUseItem(),player)>0)
+            && EnchantmentHelper.getTridentSpinAttackStrength(player.getUseItem(),player)>0)
             client.gameMode.releaseUsingItem(player);
 
         if(!prefs.active("beacon")) return;
@@ -97,7 +98,6 @@ public final class AssistClient {
             if(message!=null) {
                 client.gui.setOverlayMessage(Component.literal(message),false);
                 preview=build=null;
-                latched=client.options.keyUse.isDown();
             }
         } else if(player.getMainHandItem().is(Items.BEACON)) {
             var center=aim(client);

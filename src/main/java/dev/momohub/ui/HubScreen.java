@@ -215,7 +215,9 @@ public final class HubScreen extends Screen {
         int key=e.key();
         if(hub.contextOpen()) {
             if(key==KEY_ESCAPE) hub.escape();
-            else if(key==KEY_RETURN) { hub.tab(-1); hub.enter(); }
+            else if(key==KEY_RETURN || key==KEY_NUMPADENTER) hub.enter();
+            else if(key==KEY_TAB || key==KEY_DOWN || key==KEY_UP)
+                hub.tab(key==KEY_UP || e.hasShiftDown()?-1:1);
             return true;
         }
         if(hub.holding()) {

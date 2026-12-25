@@ -21,7 +21,8 @@ public final class Hub {
         BASE=0xF6FAFF, ON=0x1776C5, GOLD=0xD58724;
     private static final BuildInfo BUILD=BuildInfo.CURRENT;
     private static final String PROJECT_URL="https://github.com/"+BUILD.repository();
-    private static final String[] FILTERS={"全部","自动化","辅助","探索","收藏","已开启"};
+    private static final String[] FILTERS={"全部","自动化","辅助","探索","收藏","已开启","隐藏"};
+    private static final int HIDDEN=6, VISIBLE_ROWS=5, TRACK_TOP=221, TRACK_HEIGHT=366;
     private record Target(String id, Rectangle rect, Runnable action, Runnable secondary) {}
     private final List<Target> controls=new ArrayList<>();
     private final Preferences prefs;
@@ -104,6 +105,9 @@ public final class Hub {
     private BufferedImage lastFrame,scene;
     private java.awt.geom.Area damage;
     private List<Feature> shown=List.of();
+    private int firstRow,maxRow,previousFilter=-1,thumbGrab=-1;
+    private double moduleWheel;
+    private String previousQuery="";
 
     public Hub(Preferences prefs, Updates updates, Runnable close) {
         this(prefs,updates,close,text->{});
@@ -163,7 +167,11 @@ public final class Hub {
             new Actions("模块排序",List.of(new Action("恢复默认",p::resetOrder))));
     }
 
-    private record ResetArea(Rectangle bounds,Runnable reset,boolean confirm) {}
+    private record ResetArea(Rectangle bounds,Runnable reset,boolean confirm,Feature module) {
+        ResetArea(Rectangle bounds,Runnable reset,boolean confirm) {
+            this(bounds,reset,confirm,null);
+        }
+    }
     private final List<ResetArea> resets=new ArrayList<>();
     private ResetArea context;
     private boolean confirming;
@@ -172,7 +180,7 @@ public final class Hub {
         resets.add(new ResetArea(bounds,()->{
             prefs.resetModule(f.id());
             if(f.hasForm()) forms.put(f.id(),form(f.id(),prefs));
-        },f.id().equals("reply") && !prefs.replyOptions().rules.isEmpty()));
+        },f.id().equals("reply") && !prefs.replyOptions().rules.isEmpty(),f));
     }
 
     private void resetRow(Row row,int index,boolean right) {
@@ -196,8 +204,10 @@ public final class Hub {
         controls.clear();
         target("dismiss",-PAD,-PAD,CANVAS_W,CANVAS_H,()->context=null);
         int x=menuX,y=menuY;
-        for(int d=2;d<=10;d+=2) p.fill(round(x-d,y+3-d,148+d*2,50+d*2,14+d),alpha(INK,10));
-        p.fill(round(x,y,148,50,13),0xFFFFFF);
+        Feature module=context.module;
+        int height=module==null?50:96;
+        for(int d=2;d<=10;d+=2) p.fill(round(x-d,y+3-d,148+d*2,height+d*2,14+d),alpha(INK,10));
+        p.fill(round(x,y,148,height,13),0xFFFFFF);
         boolean hot=target("resetMenu",x,y,148,50,()->{
             if(context.confirm && !confirming) { confirming=true; return; }
             context.reset.run();
@@ -207,6 +217,20 @@ public final class Hub {
         if(hot) p.fill(round(x+4,y+4,140,42,10),alpha(ON,22));
         RELOAD.at(p,x+24,y+25,18,ACCENT);
         p.label(confirming?"确认重置":"重置",x+47,y+25,18,confirming?0xB34056:INK);
+        if(module!=null) {
+            boolean hidden=prefs.hiddenModules.contains(module.id());
+            rule(p,x+12,y+49,124);
+            boolean highlight=target("hideMenu",x,y+50,148,46,()->{
+                if(hidden) prefs.hiddenModules.remove(module.id());
+                else prefs.hiddenModules.add(module.id());
+                context=null;
+                formFeature=null;
+                save();
+            });
+            if(highlight) p.fill(round(x+4,y+51,140,41,10),alpha(ON,22));
+            (hidden?EYE:HIDE).at(p,x+24,y+71,19,ACCENT);
+            p.label(hidden?"取消隐藏":"隐藏",x+47,y+71,18,INK);
+        }
     }
 
     public void bindForm(String id,ConfigForm form) {
@@ -300,7 +324,6 @@ public final class Hub {
     private static final int ROW_W=341, COL=354;
 
     private Rectangle slot(int i) {
-        if(shown.size()>10) return new Rectangle(52+(i%2)*COL,219+(i/2)*62,ROW_W,62);
         if(shown.size()>8) {
             int height=70+3*prefs.size;
             return new Rectangle(52+(i%2)*COL,405+(i/2-2)*height-height/2,ROW_W,height);
@@ -312,7 +335,7 @@ public final class Hub {
         for(int i=0;i<shown.size();i++) if(slot(i).contains(x,y)) return i;
         return -1;
     }
-    public boolean holding() { return press!=null || slider!=null || plugins.holding(); }
+    public boolean holding() { return thumbGrab>=0 || press!=null || slider!=null || plugins.holding(); }
     public boolean snowVisible() {
         return context==null && detail==null && editor==null && !choosing && !recording() && !dragging && !saveError;
     }
@@ -321,6 +344,7 @@ public final class Hub {
     }
     private boolean gripHover;
     public void cancelDrag() {
+        thumbGrab=-1;
         plugins.release();
         selecting=false;
         if(slider!=null) { slider=null; save(); dirty=true; }
@@ -335,6 +359,11 @@ public final class Hub {
         return button==0 && drag(x,y);
     }
     public boolean drag(int x,int y) {
+        if(thumbGrab>=0) {
+            int travel=TRACK_HEIGHT-thumbHeight();
+            setFirstRow((int)Math.round((y-TRACK_TOP-thumbGrab)*(double)maxRow/travel));
+            return true;
+        }
         if(selecting && typing()) { point(x,true); return true; }
         if(slider!=null) {
             setSlider(x);
@@ -365,6 +394,11 @@ public final class Hub {
         damage.add(new java.awt.geom.Area(bounds));
     }
     public boolean release(int x,int y,int button) {
+        if(thumbGrab>=0 && button==0) {
+            drag(x,y);
+            thumbGrab=-1;
+            return true;
+        }
         if(plugins.release(button)) return true;
         if(selecting && button==0) { selecting=false; return true; }
         if(slider!=null && button==0) {
@@ -427,7 +461,7 @@ public final class Hub {
         Target t=find(x,y);
         if(button!=0 && button!=1) return false;
         if(context!=null) {
-            if(button==0 && t!=null && t.id.equals("resetMenu")) t.action.run();
+            if(button==0 && t!=null && (t.id.equals("resetMenu") || t.id.equals("hideMenu"))) t.action.run();
             else context=null;
             dirty=true;
             return true;
@@ -437,7 +471,7 @@ public final class Hub {
                 editor=null; searching=false; selecting=false; focus="";
                 context=area;
                 menuX=Math.clamp(x,40,603);
-                menuY=Math.clamp(y,80,542);
+                menuY=Math.clamp(y,80,area.module==null?542:496);
                 confirming=false;
                 dirty=true;
                 return true;
@@ -451,6 +485,11 @@ public final class Hub {
         }
         if(searching && (t==null||!t.id.equals("search"))) {searching=false;dirty=true;}
         focus="";
+        if(button==0 && moduleListOpen() && maxRow>0 && x>=748 && x<769 && y>=TRACK_TOP && y<TRACK_TOP+TRACK_HEIGHT) {
+            int position=y-thumbTop();
+            thumbGrab=position>=0 && position<thumbHeight()?position:thumbHeight()/2;
+            return drag(x,y);
+        }
         if(t==null) return false;
         if(button==0 && context==null && page==0 && formFeature==null && detail==null && !recording() && !choosing) {
             int index=atSlot(x,y);
@@ -515,7 +554,8 @@ public final class Hub {
     }
     public void tab(int delta) {
         if(inline()) { commitEditor(); dirty=true; if(inline()) return; }
-        List<String> ids=controls.stream().map(Target::id).filter(id->!id.equals("panel")&&!id.equals("scrim")).toList();
+        List<String> ids=controls.stream().map(Target::id)
+            .filter(id->!id.equals("panel")&&!id.equals("scrim")&&!id.equals("dismiss")).toList();
         if(ids.isEmpty()) return;
         int i=ids.indexOf(focus);
         focus=ids.get(i<0?(delta>0?0:ids.size()-1):Math.floorMod(i+delta,ids.size()));
@@ -524,6 +564,7 @@ public final class Hub {
         dirty=true;
     }
     public void enter() {
+        if(context!=null && focus.isEmpty()) focus="resetMenu";
         if(typing() && editor!=null && (focus.isEmpty()||focus.equals("configInput"))) commitEditor();
         else if(pluginInput()) { searching=false;plugins.submit(); }
         else if(searching && !shown.isEmpty()) open(shown.getFirst());
@@ -555,8 +596,9 @@ public final class Hub {
         save();
     }
     private boolean included(Feature item) {
+        if(prefs.hiddenModules.contains(item.id())!=(filter==HIDDEN)) return false;
         return item.matches(query) && switch(filter) {
-            case 0 -> true;
+            case 0,HIDDEN -> true;
             case 4 -> prefs.favorites.contains(item.id());
             case 5 -> prefs.active(item.id());
             default -> item.group().ordinal()+1==filter;
@@ -638,10 +680,14 @@ public final class Hub {
         else if(page==1) settings(p);
         else if(page==2) plugins.paint(p);
         else {
-            shown=prefs.ordered().stream().filter(this::included).toList();
+            updateModuleList();
             filters(p);
             if(shown.isEmpty()) empty(p);
             for(int i=0;i<shown.size();i++) card(p,shown.get(i),i);
+            if(maxRow>0) {
+                p.fill(round(754,TRACK_TOP,6,TRACK_HEIGHT,3),alpha(ACCENT,26));
+                p.fill(round(754,thumbTop(),6,thumbHeight(),3),alpha(ON,145));
+            }
         }
         if(dragging) floating(p);
         if(saveError) {
@@ -679,10 +725,38 @@ public final class Hub {
         if(active||detail==null) p.fill(oval(x-20,y-20,40,40),alpha(0xFFFFFF,active?250:192));
         X.at(p,x,y,22,active?ON:INK);
     }
+    private boolean moduleListOpen() {
+        return page==0 && formFeature==null && detail==null && !recording() && !choosing && context==null;
+    }
+    private void updateModuleList() {
+        if(filter!=previousFilter || !query.equals(previousQuery)) {
+            previousQuery=query;
+            previousFilter=filter;
+            firstRow=0;
+            moduleWheel=0;
+        }
+        var matches=prefs.ordered().stream().filter(this::included).toList();
+        maxRow=Math.max(0,(matches.size()+1)/2-VISIBLE_ROWS);
+        firstRow=Math.min(firstRow,maxRow);
+        shown=matches.subList(firstRow*2,Math.min(matches.size(),(firstRow+VISIBLE_ROWS)*2));
+    }
+    private void setFirstRow(int row) {
+        int next=Math.clamp(row,0,maxRow);
+        if(firstRow==next) return;
+        firstRow=next;
+        hover=focus="";
+        dirty=true;
+    }
+    private int thumbHeight() {
+        return Math.max(30,TRACK_HEIGHT*VISIBLE_ROWS/(maxRow+VISIBLE_ROWS));
+    }
+    private int thumbTop() {
+        return TRACK_TOP+(TRACK_HEIGHT-thumbHeight())*firstRow/maxRow;
+    }
     private void filters(Pen p) {
-        int[] left={51,118,209,277,344,417};
+        int[] left={51,112,195,256,317,379,461};
         for(int i=0;i<FILTERS.length;i++) {
-            int id=i,x=left[i],w=i==1||i==5?85:66;
+            int id=i,x=left[i],w=i==1||i==5?81:60;
             boolean hot=target("filter"+i,x,168,w,40,()->filter=id);
             int c=i==filter?0xFFFFFF:hot?ON:SUB;
             if(i==filter||hot) p.fill(round(x,168,w,40,19),i==filter?col(ACCENT):alpha(ON,18));
@@ -755,7 +829,13 @@ public final class Hub {
         toggleSwitch(p,x+284,cy,on,interactive&&hot("switch"+id));
     }
     private void empty(Pen p) {
-        p.center(!query.isEmpty()?"没有匹配的功能":filter==4?"还没有收藏":"没有开启的功能",400,357,21,SUB);
+        String message=switch(filter) {
+            case 4 -> "还没有收藏";
+            case 5 -> "没有开启的功能";
+            case HIDDEN -> "还没有隐藏的功能";
+            default -> "没有可显示的功能";
+        };
+        p.center(query.isEmpty()?message:"没有匹配的功能",400,357,21,SUB);
         boolean hot=target("reset",330,402,140,48,()->{filter=0;query="";searching=false;});
         p.fill(round(330,402,140,48,12),alpha(ON,hot?44:19));
         p.center("查看全部",400,425,18,ACCENT);
@@ -834,13 +914,13 @@ public final class Hub {
         for(int i=formOffset;i<Math.min(rows.size(),formOffset+5);i++)
             configRow(p,rows.get(i),i,312+(i-formOffset)*55);
         if(formFeature.id().equals("trident")) {
-            p.label("在水中或雨中，按住使用键（默认右键）连续发动激流。",73,378,18,SUB);
+            p.label("手持激流三叉戟，按住使用键（默认右键）连续发动激流。",73,378,18,SUB);
             p.label("蓄满自动释放，松开停止连发。普通三叉戟仍由你手动投掷。",73,418,18,SUB);
         }
         if(formFeature.id().equals("beacon")) {
-            p.label("主手拿信标瞄准地面中心，右键锁定投影并开工。",73,378,18,SUB);
+            p.label("主手拿信标瞄准地面中心，按鼠标中键锁定投影并开工。",73,378,18,SUB);
             p.label("满级底座需要 164 个铁块或绿宝石块，已有底座可续建。",73,418,18,SUB);
-            p.label("自行走近高亮位置，切换物品停止。潜行右键可正常放置。",73,458,18,SUB);
+            p.label("自行走近高亮位置，切换物品停止。右键可正常放置。",73,458,18,SUB);
             p.label("完工后自动放上信标，右键信标自行选择效果。",73,498,18,SUB);
         }
         if(formFeature.id().equals("reply") && section==0 && !prefs.replyOptions().rules.isEmpty())
@@ -1044,6 +1124,14 @@ public final class Hub {
 
     private double wheel;
     public boolean scroll(int x,int y,double amount) {
+        if(moduleListOpen() && (!holding() || dragging) && x>=40 && x<769 && y>=211 && y<601) {
+            if(maxRow==0) return false;
+            moduleWheel+=amount;
+            int step=(int)moduleWheel;
+            moduleWheel-=step;
+            setFirstRow(firstRow-step);
+            return true;
+        }
         if(context!=null || holding() || choosing || recording()) return true;
         if(page==2) {
             if(inline()) { commitEditor();dirty=true;if(inline()) return true; }
