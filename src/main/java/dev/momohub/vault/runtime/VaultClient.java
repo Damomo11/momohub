@@ -151,12 +151,13 @@ public final class VaultClient {
     private static void calculatePath() {
         var client=Minecraft.getInstance();
         clearPath();
-        if(!enabled() || client.player==null || indexedWorld!=client.level) {
+        var cameraEntity=client.getCameraEntity();
+        if(!enabled() || client.player==null || cameraEntity==null || indexedWorld!=client.level) {
             client.gui.setOverlayMessage(Component.literal(
                 !enabled()?"请先开启宝库追踪":"请先进入世界"),false);
             return;
         }
-        var pos=client.player.position();
+        var pos=cameraEntity.position();
         VaultOptions config=options();
         int radius=Math.clamp(config.pathRangeBlocks,1,VaultOptions.MAX_PATH_RANGE_BLOCKS);
         var stops=loaded.values().stream()
