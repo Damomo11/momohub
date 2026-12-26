@@ -250,6 +250,7 @@ public final class VaultClient {
         Minecraft client = Minecraft.getInstance();
         if (client.player == null || client.level == null || !enabled() || (loaded.isEmpty() && route.isEmpty())) return;
         VaultOptions config = options();
+        if (!config.renderTracking) return;
         GameRenderer renderer = client.gameRenderer;
         Camera camera = ScreenCompat.camera(renderer);
         if (!camera.isInitialized()) return;

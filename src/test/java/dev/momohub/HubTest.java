@@ -347,6 +347,8 @@ class HubTest {
     @Test void vaultAutomationForm() {
         paint();
         click(229,405);
+        click(674,532);
+        assertFalse(prefs.vaultOptions().renderTracking);
         click(488,245);
         click(674,312);
         click(674,367);
@@ -361,6 +363,7 @@ class HubTest {
         click(340,239); // expand 战利品类
         click(340,359); // 骨头
         assertTrue(o.autoOpen && o.quickShulker && o.autoDrop);
+        assertFalse(o.renderTracking);
         assertEquals(8,o.openRange);
         assertEquals(java.util.List.of("minecraft:bone"),o.trashItems);
     }

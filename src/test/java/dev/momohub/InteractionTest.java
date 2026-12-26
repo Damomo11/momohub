@@ -21,9 +21,11 @@ class InteractionTest {
         assertTrue(p.soul.autoReach);
         assertEquals(17,p.soul.place);
         assertEquals(604800,p.vault.refreshCooldownSeconds);
+        assertTrue(p.vault.renderTracking);
         assertFalse(p.vault.autoOpen || p.vault.quickShulker || p.vault.autoDrop);
         p.soul.autoReach=false;
         p.vault.autoOpen=p.vault.quickShulker=p.vault.autoDrop=true;
+        p.vault.renderTracking=false;
         p.vault.openRange=8;
         p.vault.setTrashItems(List.of("bone","arrow"));
         p.vault.refreshCooldownSeconds=8_640_000;
@@ -31,6 +33,7 @@ class InteractionTest {
         var saved=Preferences.load(file);
         assertFalse(saved.soul.autoReach);
         assertTrue(saved.vault.autoOpen && saved.vault.quickShulker && saved.vault.autoDrop);
+        assertFalse(saved.vault.renderTracking);
         assertEquals(8,saved.vault.openRange);
         assertEquals(List.of("minecraft:bone","minecraft:arrow"),saved.vault.trashItems);
         assertEquals(8_640_000,saved.vault.refreshCooldownSeconds);

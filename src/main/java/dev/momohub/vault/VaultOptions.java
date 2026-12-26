@@ -4,7 +4,7 @@ import java.util.Locale;
 import java.util.List;
 import java.util.regex.Pattern;
 
-/** Player preferences for 宝库追踪. The MomoHub feature switch enables or disables tracking. */
+/** Player preferences for vault tracking and automation. */
 public final class VaultOptions {
     public static final String DEFAULT_TRACER_ITEM = "minecraft:ominous_trial_key";
     public static final List<String> DEFAULT_KEYS=List.of("minecraft:trial_key",DEFAULT_TRACER_ITEM);
@@ -49,6 +49,7 @@ public final class VaultOptions {
     public boolean autoOpen, quickShulker, autoDrop;
     public int openRange = 5;
     public List<String> trashItems = List.of();
+    public boolean renderTracking = true;
     public boolean renderTracers = true;
     public int tracerColor = VaultColors.GREEN;
     public boolean tracerRequiresItem = false;
