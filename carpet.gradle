@@ -92,8 +92,12 @@ def packageCarpet = tasks.register('packageAutoCarpet') {
                     metadata.depends[pathfinderId] = pathfinderVersion
                     metadata.custom = [modmenu: [badges: ['library'], parent: 'momohub']]
                     write(zip, 'fabric.mod.json', JsonOutput.toJson(metadata).getBytes('UTF-8'))
+                    def mixinFile = 'autocarpet.mixins.json'
+                    def mixins = new JsonSlurper().parse(original.getInputStream(original.getEntry(mixinFile)))
+                    mixins.client.addAll(['BaritoneWorkerMixin', 'WorldCacheSaveMixin'])
+                    write(zip, mixinFile, JsonOutput.toJson(mixins).getBytes('UTF-8'))
                     original.entries().each { entry ->
-                        if (!entry.directory && entry.name != pathfinderEntry
+                        if (!entry.directory && entry.name != pathfinderEntry && entry.name != mixinFile
                             && !entry.name.matches('fabric[.]mod[.]json|com/autocarpet/(AutoCarpet|ConfigManager)[.]class|com/autocarpet/(gui|integration|debug)/.*'))
                             write(zip, entry.name, original.getInputStream(entry).withCloseable { it.bytes })
                     }
