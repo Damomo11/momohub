@@ -1,0 +1,141 @@
+package dev.momohub.smoke;
+
+import dev.momohub.account.runtime.*;
+import java.io.File;
+import net.fabricmc.api.ClientModInitializer;
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
+import net.minecraft.client.Screenshot;
+import net.minecraft.client.gui.components.Button;
+import net.minecraft.client.gui.screens.*;
+import net.minecraft.client.gui.screens.multiplayer.JoinMultiplayerScreen;
+import net.minecraft.client.input.MouseButtonEvent;
+import net.minecraft.client.input.MouseButtonInfo;
+import net.minecraft.client.multiplayer.ServerData;
+import net.minecraft.client.multiplayer.resolver.ServerAddress;
+import net.minecraft.network.chat.Component;
+
+/** Synthetic profile and a loopback listener. Run with -Psmoke -PaccountSmoke :runClient. */
+public final class ClientCheck implements ClientModInitializer {
+    private int ticks;
+    private Screen list;
+    private volatile int connections;
+    private long firstConnection;
+
+    @Override public void onInitializeClient() {
+        ClientTickEvents.END_CLIENT_TICK.register(client -> {
+            if (client.getOverlay() != null) return;
+            switch (++ticks) {
+                case 12 -> {
+                    if (!(client instanceof ClientSession.Target)) throw new AssertionError("Session hook");
+                    list = new JoinMultiplayerScreen(client.screen);
+                    client.setScreen(list);
+                }
+                case 18 -> press(list, "MomoHub · 账号");
+                case 24 -> {
+                    if (!(client.screen instanceof AccountScreen)) throw new AssertionError("Account picker");
+                    Screenshot.grab(new File("."), "accounts.png", client.getMainRenderTarget(), 1, msg -> {});
+                }
+                case 25 -> clickPanel(client.screen, 655, 114);
+                case 28 -> {
+                    Screenshot.grab(new File("."), "account-add.png", client.getMainRenderTarget(), 1, msg -> {});
+                    client.screen.keyPressed(new net.minecraft.client.input.KeyEvent(
+                        com.mojang.blaze3d.platform.InputConstants.KEY_ESCAPE, 0, 0));
+                }
+                case 29 -> {
+                    if (!(client.screen instanceof AccountScreen)) throw new AssertionError("Add dialog");
+                }
+                case 30 -> client.screen.onClose();
+                case 34, 50 -> {
+                    if (client.screen != list) throw new AssertionError("Return to list");
+                    var server = new ServerData("test", "localhost", ServerData.Type.OTHER);
+                    Accounts.connecting(client, ServerAddress.parseString(server.ip), server, false);
+                    Component reason = ticks == 34 ? Component.literal("Disconnected") :
+                        Component.translatable("disconnect.loginFailedInfo",
+                            Component.translatable("disconnect.loginFailedInfo.invalidSession"));
+                    client.setScreen(new DisconnectedScreen(list, Component.literal("Test"), reason));
+                }
+                case 40 -> {
+                    button(client.screen, "自动重连");
+                    Screenshot.grab(new File("."), "reconnect.png", client.getMainRenderTarget(), 1, msg -> {});
+                }
+                case 44 -> press(client.screen, "点击取消");
+                case 47 -> {
+                    if (button(client.screen, "已取消").active) throw new AssertionError("Cancel");
+                    client.setScreen(list);
+                }
+                case 54 -> press(client.screen, "授权后重连");
+                case 59 -> {
+                    if (!(client.screen instanceof AccountScreen)) throw new AssertionError("Reauthorization");
+                    var id = java.util.UUID.randomUUID();
+                    var user = new net.minecraft.client.User("TestProfile", id, "0",
+                        java.util.Optional.empty(), java.util.Optional.empty());
+                    var api = com.mojang.authlib.minecraft.UserApiService.OFFLINE;
+                    var profile = new com.mojang.authlib.yggdrasil.ProfileResult(
+                        new com.mojang.authlib.GameProfile(id, user.getName()));
+                    var auth = com.mojang.authlib.yggdrasil.YggdrasilAuthenticationService.createOffline(client.getProxy());
+                    var session = new ClientSession(user, auth, api,
+                        com.mojang.authlib.minecraft.UserApiService.OFFLINE_PROPERTIES, profile);
+                    ((ClientSession.Target) client).momohub$install(session);
+                    if (client.getUser() != user || !client.getGameProfile().id().equals(id))
+                        throw new AssertionError("Profile was not replaced");
+                    System.out.println("MomoHub account picker, session switch, cancellation and invalid-session fallback verified");
+                    client.setScreen(list);
+                    startLoopback(client);
+                }
+                default -> {
+                    if (connections == 2) {
+                        if (System.nanoTime() - firstConnection < 9_900_000_000L)
+                            throw new AssertionError("Reconnected too early");
+                        System.out.println("MomoHub loopback reconnect verified");
+                        client.stop();
+                    }
+                    if (ticks > 560) throw new AssertionError("Reconnect timed out");
+                }
+            }
+        });
+    }
+
+    private static void clickPanel(Screen screen,int x,int y) {
+        double scale=0.965*Math.min(screen.width/1120.0,screen.height/742.0);
+        var event=new MouseButtonEvent(screen.width/2.0+(x-530)*scale,screen.height/2.0+(y-341)*scale,
+            new MouseButtonInfo(com.mojang.blaze3d.platform.InputConstants.MOUSE_BUTTON_LEFT,0));
+        if (!screen.mouseClicked(event,false)) throw new AssertionError("Missing panel control");
+        screen.mouseReleased(event);
+    }
+
+    private void startLoopback(net.minecraft.client.Minecraft client) {
+        try {
+            var listener = new java.net.ServerSocket(0, 2, java.net.InetAddress.getByName("127.0.0.1"));
+            String address = "127.0.0.1:" + listener.getLocalPort();
+            Thread.ofVirtual().start(() -> {
+                try (listener) {
+                    listener.setSoTimeout(24000);
+                    for (int i = 0; i < 2; i++) {
+                        try (var socket = listener.accept()) {
+                            socket.setSoTimeout(3000);
+                            if (socket.getInputStream().read() < 0) throw new AssertionError("No handshake");
+                            if (i == 0) firstConnection = System.nanoTime();
+                            connections++;
+                        }
+                    }
+                } catch (java.io.IOException e) { throw new AssertionError(e); }
+            });
+            var data = new ServerData("test", address, ServerData.Type.OTHER);
+            ConnectScreen.startConnecting(list, client, ServerAddress.parseString(address), data, false, null);
+        } catch (java.io.IOException e) { throw new AssertionError(e); }
+    }
+
+    private static Button button(Screen screen, String text) {
+        return screen.children().stream().filter(Button.class::isInstance).map(Button.class::cast)
+            .filter(b -> b.getMessage().getString().contains(text)).findFirst()
+            .orElseThrow(() -> new AssertionError("Missing button " + text));
+    }
+
+    private static void press(Screen screen, String text) {
+        Button b = button(screen, text);
+        var event = new MouseButtonEvent(b.getX()+4, b.getY()+4,
+            new MouseButtonInfo(com.mojang.blaze3d.platform.InputConstants.MOUSE_BUTTON_LEFT, 0));
+        screen.mouseClicked(event, false);
+        screen.mouseReleased(event);
+    }
+}

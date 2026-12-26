@@ -23,10 +23,10 @@ import dev.momohub.platform.TextureCompat;
 import java.nio.IntBuffer;
 import static com.mojang.blaze3d.platform.InputConstants.*;
 
-public final class HubScreen extends Screen {
+public class HubScreen extends Screen {
     private static final Identifier ID=Identifier.fromNamespaceAndPath("momohub","panel");
     private static final Identifier SNOW_ID=Identifier.fromNamespaceAndPath("momohub","snowflakes");
-    private final Hub hub;
+    protected final Hub hub;
     private final Map<String,net.minecraft.world.item.ItemStack> itemIcons=new java.util.HashMap<>();
     private final Screen parent;
     private final Preferences prefs;

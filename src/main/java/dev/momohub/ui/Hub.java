@@ -25,6 +25,7 @@ public final class Hub {
     private final List<Target> controls=new ArrayList<>();
     private final Preferences prefs;
     private final PluginPanel plugins;
+    private AccountPanel accounts;
     private final ShortcutPanel shortcuts;
     private final SettingsPanel settings;
     private final Updates updates;
@@ -122,6 +123,18 @@ public final class Hub {
     public void openPlugin(String id) {
         page=2;
         plugins.open(id);
+        dirty=true;
+    }
+
+    public void openAccounts(AccountPanel panel) {
+        accounts=panel;
+        page=3;
+        resetSearch();
+    }
+    void repaint() { dirty=true; }
+    void resetSearch() {
+        query=focus=hover="";
+        searching=selecting=false;
         dirty=true;
     }
     private record ResetArea(Rectangle bounds,Runnable reset,boolean confirm,Feature module) {
@@ -298,6 +311,7 @@ public final class Hub {
     }
     public boolean holding() { return thumbGrab>=0 || press!=null || slider!=null || plugins.holding(); }
     public boolean snowVisible() {
+        if(accounts!=null && accounts.modal()) return false;
         return context==null && detail==null && editor==null && !settings.choosing() && !recording() && !dragging && !saveError;
     }
     public boolean overGrip() {
@@ -321,6 +335,7 @@ public final class Hub {
     }
     public boolean drag(int x,int y) {
         if(thumbGrab>=0) {
+            if(accounts!=null) { accounts.drag(y-thumbGrab); dirty=true; return true; }
             int travel=TRACK_HEIGHT-thumbHeight();
             setFirstRow((int)Math.round((y-TRACK_TOP-thumbGrab)*(double)maxRow/travel));
             return true;
@@ -446,6 +461,7 @@ public final class Hub {
         }
         if(searching && (t==null||!t.id.equals("search"))) {searching=false;dirty=true;}
         focus="";
+        if(accounts!=null && button==0 && (thumbGrab=accounts.grab(x,y))>=0) return drag(x,y);
         if(button==0 && moduleListOpen() && maxRow>0 && x>=748 && x<769 && y>=TRACK_TOP && y<TRACK_TOP+TRACK_HEIGHT) {
             int position=y-thumbTop();
             thumbGrab=position>=0 && position<thumbHeight()?position:thumbHeight()/2;
@@ -468,10 +484,11 @@ public final class Hub {
         return true;
     }
     public void search() {
+        if(accounts!=null && accounts.modal()) return;
         if(editor instanceof Trash) { selectAll(); focus="configInput"; return; }
         if(formFeature!=null||detail!=null||settings.choosing()||recording()||context!=null||editor!=null) return;
         if(page==2) { plugins.focus();return; }
-        page=0;
+        if(accounts==null) page=0;
         if(!searching) line.reset(query,false);
         searching=true;
         focus="";
@@ -509,7 +526,8 @@ public final class Hub {
         else if(formFeature!=null) formFeature=null;
         else if(pluginInput()) searching=false;
         else if(page==2 && plugins.back()) {}
-        else if(searching || (page==0&&!query.isEmpty())) {query="";searching=false;}
+        else if(accounts!=null && accounts.modal()) accounts.back();
+        else if(searching || ((page==0||accounts!=null)&&!query.isEmpty())) {query="";searching=false;}
         else close.run();
         focus="";
         dirty=true;
@@ -529,6 +547,7 @@ public final class Hub {
         if(context!=null && focus.isEmpty()) focus="resetMenu";
         if(typing() && editor!=null && (focus.isEmpty()||focus.equals("configInput"))) commitEditor();
         else if(pluginInput()) { searching=false;plugins.submit(); }
+        else if(searching && accounts!=null) accounts.submit(query);
         else if(searching && !shown.isEmpty()) open(shown.getFirst());
         else for(Target t:controls) if(t.id.equals(focus)&&t.action!=null) {t.action.run();break;}
         focus="";
@@ -616,7 +635,8 @@ public final class Hub {
         p.g.scale(w/(double)CANVAS_W,h/(double)CANVAS_H);
         p.g.translate(PAD,PAD);
         header(p);
-        if(formFeature!=null) configPage(p);
+        if(accounts!=null) accounts.paint(p,query);
+        else if(formFeature!=null) configPage(p);
         else if(page==1) settings.paint(p,status);
         else if(page==2) plugins.paint(p);
         else {
@@ -646,6 +666,11 @@ public final class Hub {
     private void header(Pen p) {
         Art.pie(p,52,84,60);
         p.title("MomoHub",119,112,31,INK);
+        if(accounts!=null) {
+            rule(p,54,147,690);
+            closeButton(p,1013,45);
+            return;
+        }
         String[] titles={"功能","设置","插件"};
         Glyph[] icons={GRID,SLIDERS,GLOBE};
         for(int i=0;i<3;i++) {
@@ -703,11 +728,14 @@ public final class Hub {
             if(i==filter||hot) p.fill(round(x,168,w,40,19),i==filter?col(ACCENT):alpha(ON,18));
             p.text(FILTERS[i],x+w/2,187,17,c,i==filter,true);
         }
+        searchBox(p,"搜索");
+    }
+    void searchBox(Pen p,String placeholder) {
         boolean active=target("search",533,168,209,40,this::search);
         p.fill(round(533,168,209,40,20),alpha(0xFFFFFF,189));
         p.line(round(533,168,209,40,20),alpha(ACCENT,searching?200:active?125:50),1.3);
         SEARCH.at(p,554,188,19,SUB);
-        if(query.isEmpty()&&!searching) p.label("搜索",574,187,17,MUTED);
+        if(query.isEmpty()&&!searching) p.label(placeholder,574,187,17,MUTED);
         else {
             if(searching) input(p,572,187,128,"");
             else p.label(p.fit(query,128,17,false),572,187,17,INK);
@@ -1015,6 +1043,14 @@ public final class Hub {
 
     private double wheel;
     public boolean scroll(int x,int y,double amount) {
+        if(accounts!=null) {
+            if(!holding() && !accounts.modal()) {
+                accounts.scroll(x,y,amount);
+                hover=focus="";
+                dirty=true;
+            }
+            return true;
+        }
         if(moduleListOpen() && (!holding() || dragging) && x>=40 && x<769 && y>=211 && y<601) {
             if(maxRow==0) return false;
             moduleWheel+=amount;

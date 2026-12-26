@@ -61,6 +61,7 @@ public final class MomoHub implements ClientModInitializer {
         var origin=loader.getModContainer("momohub").orElseThrow().getOrigin();
         var paths=origin.getKind()==net.fabricmc.loader.api.metadata.ModOrigin.Kind.PATH?origin.getPaths():java.util.List.<java.nio.file.Path>of();
         updates=new Updates(paths.size()==1?paths.getFirst():null,loader.getGameDir().resolve("mods"));
+        dev.momohub.account.runtime.Accounts.configure(settings, loader.getConfigDir(), updates);
         if(settings.automatic) updates.automatic(true,Mirror.of(settings.mirror));
         ClientCommandRegistrationCallback.EVENT.register((dispatcher,context)->register(dispatcher,()->requested=true));
         ClientPlayConnectionEvents.JOIN.register((handler,sender,client)->settings.plugins.syncOnJoin());

@@ -41,12 +41,13 @@ subprojects { variant ->
             include '**/store/runtime/*.java','**/platform/*.java'
             include '**/players/runtime/*.java'
             include '**/assist/runtime/*.java'
+            include '**/account/runtime/*.java'
             if(legacyBuild) include '**/network/ServuxNbt.java'
             include '**/shulker/*.java','**/mixin/*.java','**/ghast/runtime/*.java','**/trade/runtime/*.java','**/vault/runtime/*.java'
             filteringCharset='UTF-8'
             filter { String s ->
                 s=s.replace('package dev.momohub;', "package dev.momohub.${suffix}; import dev.momohub.*;")
-                for (pkg in ['crossbow.runtime','reply.runtime','platform','store.runtime','players.runtime',
+                for (pkg in ['account.runtime','crossbow.runtime','reply.runtime','platform','store.runtime','players.runtime',
                              'assist.runtime','shulker','ghast.runtime','trade.runtime','vault.runtime']) {
                     s=s.replace("dev.momohub.$pkg", "dev.momohub.$suffix.$pkg")
                 }
@@ -78,6 +79,7 @@ subprojects { variant ->
                     s=s.replace('Lnet/minecraft/world/item/ItemStack;', 'Lnet/minecraft/class_1799;')
                     s=s.replace('player.sendSystemMessage(message);', 'player.displayClientMessage(message, false);')
                     s=s.replace('GuiGraphicsExtractor','GuiGraphics').replace('void extractRenderState(', 'void render(')
+                       .replace('super.extractRenderState(', 'super.render(')
                        .replace('extractBackground','renderBackground').replace('extractPanorama','renderPanorama')
                        .replace('extractBlurredBackground','renderBlurredBackground')
                        .replace('g.blit(texture.getTextureView(),sampler,','g.blit(ID,')
@@ -86,10 +88,17 @@ subprojects { variant ->
                            'new DynamicTexture(label,w,h,true) { { sampler=RenderSystem.getSamplerCache().getClampToEdge(FilterMode.LINEAR); } };')
                     if(s.contains('var sampler=')) return null
                 } else {
+                    s=s.replace('// friends: ', '')
+                       .replace('new PlayerSocialManager(client, next.api())', 'new PlayerSocialManager(client, next.api(), service, handler)')
                     s=s.replace('@Mixin(Minecraft.class) // screen owner','@Mixin(net.minecraft.client.gui.Gui.class)')
                     s=s.replace('"renderArmWithItem"', '"submitArmWithItem"')
                 }
                 if(suffix=='v263') s=s.replace('com.mojang.blaze3d.textures.FilterMode','com.mojang.renderpearl.api.textures.FilterMode')
+                    .replace('Util.getPlatform().openUri(', 'com.mojang.blaze3d.Blaze3D.openUri(')
+                    .replace('com.mojang.authlib.yggdrasil.ProfileResult','com.mojang.authlib.services.ProfileResult')
+                    .replace('com.mojang.authlib.yggdrasil.YggdrasilAuthenticationService','com.mojang.authlib.services.MinecraftServicesDiscoveryService')
+                    .replace('new YggdrasilAuthenticationService(', 'MinecraftServicesDiscoveryService.create(')
+                    .replace('YggdrasilAuthenticationService authentication','MinecraftServicesDiscoveryService authentication')
                     .replace('ItemInHandRenderer', 'FirstPersonHandsAndItemsRenderer')
                     .replace('isKeyDown(client.getWindow(),','isKeyDown(')
                 return s

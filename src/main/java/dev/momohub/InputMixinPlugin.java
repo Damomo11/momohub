@@ -20,7 +20,9 @@ public final class InputMixinPlugin implements IMixinConfigPlugin {
         return client ? List.of(prefix+"KeyboardMixin",prefix+"CrossbowMixin",prefix+"RefillScreenMixin",
             prefix+"StorePacketMixin",prefix+"StoreChannelMixin",prefix+"StoreWalkInputMixin",
             prefix+"PlayerRendererMixin",prefix+"PlayerHandsMixin",prefix+"BeaconBlockMixin",
-            prefix+"BeaconMouseMixin",prefix+"TridentMixin",prefix+"WindowFocusMixin") : List.of();
+            prefix+"BeaconMouseMixin",prefix+"TridentMixin",prefix+"WindowFocusMixin",
+            prefix+"AccountSessionMixin",prefix+"AccountButtonMixin",prefix+"ConnectionTargetMixin",
+            prefix+"ReconnectMixin") : List.of();
     }
 
     @Override public void onLoad(String pkg) {}

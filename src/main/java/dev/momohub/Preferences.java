@@ -27,6 +27,8 @@ public final class Preferences {
     private transient Path file;
     private transient boolean invalid;
     public boolean automatic=true;
+    public boolean autoReconnect=true;
+    public int reconnectSeconds=10;
     public int mirror;
     public Set<String> favorites = new LinkedHashSet<>();
     public Set<String> hiddenModules = new LinkedHashSet<>();
@@ -178,6 +180,7 @@ public final class Preferences {
                 saved.shortcuts.entrySet().removeIf(entry->entry.getValue()==null || entry.getValue().isBlank()
                     || !(ACTIONS.containsKey(entry.getKey()) || entry.getKey().matches("plugin\\.[a-z][a-z0-9-]{0,47}") || "hub".equals(entry.getKey()) || Feature.ALL.stream().anyMatch(f->f.id().equals(entry.getKey()))));
                 saved.scale=Math.clamp(saved.scale,75,100);
+                saved.reconnectSeconds=Math.clamp(saved.reconnectSeconds,1,300);
                 saved.size=Math.clamp(saved.size,0,2);
                 value = saved;
             } catch (IOException | RuntimeException ex) {

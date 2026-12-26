@@ -18,6 +18,12 @@ dependencies {
     minecraft "com.mojang:minecraft:${minecraft_version}"
     implementation "net.fabricmc:fabric-loader:${loader_version}"
     implementation "net.fabricmc.fabric-api:fabric-api:${fabric_version}"
+    // Keep the authentication libraries replaceable as separate Fabric nested jars.
+    ['net.raphimc:MinecraftAuth:5.0.2', 'net.lenni0451.commons:httpclient:1.9.2',
+     'net.lenni0451.commons:gson:1.9.2'].each { library ->
+        implementation(library) { transitive = false }
+        include(library) { transitive = false }
+    }
     compileOnly('com.terraformersmc:modmenu:20.0.3') { transitive = false }
     testImplementation 'org.junit.jupiter:junit-jupiter:5.10.2'
     testRuntimeOnly 'org.junit.platform:junit-platform-launcher:1.10.2'
@@ -68,11 +74,13 @@ tasks.register('releaseFiles', JavaExec) {
 // Optional isolated client for verifying the GPU texture, without touching a player's instance.
 if (project.hasProperty('smoke')) {
     def compat = project.hasProperty('compat')
+    def accountSmoke = project.hasProperty('accountSmoke')
     def carpetSmoke = project.hasProperty('carpetSmoke')
-    def clientDir = compat ? 'build/compat-run' : carpetSmoke ? 'build/carpet-smoke' : 'build/smoke'
+    def clientDir = accountSmoke ? 'build/account-smoke' : compat ? 'build/compat-run' : carpetSmoke ? 'build/carpet-smoke' : 'build/smoke'
     sourceSets {
         smoke {
             if (compat) java.setSrcDirs(['src/compat/java'])
+            if (accountSmoke) java.setSrcDirs(['src/accountSmoke/java'])
             compileClasspath += sourceSets.main.output + sourceSets.main.compileClasspath
         }
     }

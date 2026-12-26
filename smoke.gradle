@@ -1,5 +1,6 @@
 // Run the same in-client checks from the correct development namespace.
 def legacyBuild = name == 'legacy'
+def accountSmoke = rootProject.hasProperty('accountSmoke')
 def suffix = name
 def rootJar = rootProject.tasks.jar
 def runtimeMod = rootJar
@@ -16,17 +17,21 @@ if (legacyBuild) {
 def sources=tasks.register('smokeSources',Sync) {
     inputs.file(rootProject.file('smoke.gradle'))
     into layout.buildDirectory.dir('generated/check')
-    from(rootProject.file('src/smoke/java')) {
+    from(rootProject.file(accountSmoke ? 'src/accountSmoke/java' : 'src/smoke/java')) {
         filteringCharset='UTF-8'
         filter { String s ->
             s=s.replace('import dev.momohub.MomoHub;', "import dev.momohub.${suffix}.MomoHub;")
+               .replace('dev.momohub.account.runtime.', "dev.momohub.${suffix}.account.runtime.")
                .replace('dev.momohub.reply.runtime.', "dev.momohub.$suffix"+'.reply.runtime.')
                .replace('import dev.momohub.ui.HubScreen;', "import dev.momohub.${suffix}.ui.HubScreen;")
             if(!legacyBuild) s=s.replace('client.getOverlay()', 'client.gui.overlay()')
                 .replace('client.screen','client.gui.screen()').replace('client.setScreen(','client.gui.setScreen(')
                 .replace('Screenshot.grab(new File("."),name,client.getMainRenderTarget(),1,msg->saved++);',
                          'Screenshot.grab(client,false); saved++;')
+            if(accountSmoke && !legacyBuild && s.contains('Screenshot.grab(')) return null
             if(suffix=='v263') s=s.replace('new KeyEvent(71,0,2)','new KeyEvent(10,0,64)')
+                .replace('com.mojang.authlib.yggdrasil.ProfileResult','com.mojang.authlib.services.ProfileResult')
+                .replace('com.mojang.authlib.yggdrasil.YggdrasilAuthenticationService.createOffline','com.mojang.authlib.services.MinecraftServicesDiscoveryService.createOffline')
             return s
         }
     }
@@ -39,7 +44,7 @@ sourceSets {
     }
 }
 def carpetSmoke = rootProject.hasProperty('carpetSmoke')
-def clientDir = carpetSmoke ? 'build/carpet-smoke' : 'build/smoke'
+def clientDir = accountSmoke ? 'build/account-smoke' : carpetSmoke ? 'build/carpet-smoke' : 'build/smoke'
 loom.runs.client.runDir clientDir
 if (carpetSmoke) loom.runs.client.vmArg '-Dmomohub.carpetSmoke=true'
 tasks.register('smokeJar', Jar) {

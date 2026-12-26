@@ -10,6 +10,7 @@ MomoHub is a Fabric mod that brings automation and gameplay utilities into one i
 - Vault tracking, free camera, and Happy Ghast controls
 - Rule-based automatic replies, configurable shortcuts, and update checks
 - Optional server plugins with custom sources and per-server controls
+- Microsoft account switching and cancellable automatic reconnect from the multiplayer screen
 
 ## Installation
 
@@ -24,3 +25,5 @@ Created by Damomo1.
 ## License
 
 MomoHub's original code is licensed under [MITNC-1.0](LICENSE). Third-party components remain available under their respective licenses, which are included with the project.
+
+The account picker uses [MinecraftAuth 5.0.2](https://repo.maven.apache.org/maven2/net/raphimc/MinecraftAuth/5.0.2/MinecraftAuth-5.0.2-sources.jar) (LGPL-3.0-or-later) and [Lenni0451 Commons](https://github.com/Lenni0451/commons) HTTPClient and Gson 1.9.2 (MIT). These libraries are packaged separately under `META-INF/jars`. MinecraftAuth's license is inside its nested JAR. The Commons license is in `LICENSE-commons.txt`.
