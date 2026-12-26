@@ -21,8 +21,7 @@
     {"file":"META-INF/jars/momohub-soul.jar"},
     {"file":"META-INF/jars/momohub-autocarpet-26.1.jar"},
     {"file":"META-INF/jars/momohub-autocarpet-26.2.jar"},
-    {"file":"META-INF/jars/momohub-autocarpet-26.3.jar"},
-    {"file":"META-INF/jars/momohub-carpet-pathfinder.jar"}
+    {"file":"META-INF/jars/momohub-autocarpet-26.3.jar"}
   ],
   "custom": { "momohub:target": "${minecraft}" },
   "entrypoints": {

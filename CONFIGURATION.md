@@ -200,11 +200,11 @@
 
 用 `ConfigForm` 声明类别、控件及读写方法，再通过 `Hub.bindForm` 注册。每类最多同时显示五项，较长的类别支持翻页。模块自己管理内部参数的单位和运行生命周期。自动地毯画的映射在 `CarpetForm` 和 `CarpetOptions` 中，乐魂控制加强的映射在 `GhastForm` 和 `GhastOptions` 中，自动交易的映射在 `TradeForm` 和 `TradeOptions` 中，宝库追踪的映射在 `VaultForm` 和 `VaultOptions` 中。
 
-AutoCarpet 引擎来自本地项目 `D:/project/minecraft/AutoCarpet/AutoCarpet` 的 `1.1.0` 通用包。构建从 `vendor` 校验并提取三个版本的引擎，使用 `src/carpet/java` 的适配器替代它的独立入口、配置管理和菜单。更新引擎时同步核对 `carpet.gradle` 中的摘要、适配器字段及运行行为。
+AutoCarpet 引擎来自本地项目 `D:/project/minecraft/AutoCarpet/AutoCarpet` 的 `1.2.0` 通用包。构建从 `vendor` 校验并提取三个版本的引擎，使用 `src/carpet/java` 的适配器替代它的独立入口、配置管理和菜单。地毯画使用独立的地面寻路和按键输入，遇到无法通行的路线会重试并提示停机。更新引擎时同步核对 `carpet.gradle` 中的摘要、适配器字段及运行行为。
 
 ## 通用包体积
 
-各版本保留自己需要的引擎代码。构建确认三份寻路库一致后，只在通用包内嵌入一份。只有满足自动地毯画运行条件的客户端才加载它。接入其他模块时同样先检查可共用的依赖和资源。原画保存在项目里，发布包只包含界面实际使用的资源。
+各版本保留自己需要的引擎代码。自动地毯画的行走控制随对应版本的引擎加载。接入其他模块时同样先检查可共用的依赖和资源。原画保存在项目里，发布包只包含界面实际使用的资源。
 
 ## 插件与导航
 

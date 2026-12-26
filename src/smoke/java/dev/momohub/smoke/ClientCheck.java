@@ -46,14 +46,11 @@ public final class ClientCheck implements ClientModInitializer {
                     boolean expected=loader.isModLoaded("litematica") && loader.isModLoaded("malilib");
                     var actual=loader.getModContainer("autocarpet");
                     if(expected!=actual.isPresent()) throw new AssertionError("Embedded AutoCarpet resolution");
-                    if(expected!=loader.isModLoaded("dev_babbaj_nether-pathfinder"))
-                        throw new AssertionError("Shared pathfinder resolution");
                     if(expected) {
-                        exerciseWorldCaches();
                         try {
-                            Class.forName("dev.babbaj.pathfinder.NetherPathfinder",false,ClientCheck.class.getClassLoader());
+                            Class.forName("com.autocarpet.walk.CarpetWalker",false,ClientCheck.class.getClassLoader());
                         } catch(ClassNotFoundException e) {
-                            throw new AssertionError("Shared pathfinder class is missing",e);
+                            throw new AssertionError("Embedded AutoCarpet walker is missing",e);
                         }
                     }
                     if(expected && !java.nio.file.Files.isRegularFile(loader.getGameDir()
@@ -61,7 +58,6 @@ public final class ClientCheck implements ClientModInitializer {
                         throw new AssertionError("AutoCarpet failed to initialize its platform template");
                     System.out.println("MomoHub embedded AutoCarpet initialized="+expected);
                 }
-                if(ticks==36 && FabricLoader.getInstance().isModLoaded("autocarpet")) checkCacheWorkers();
                 if(client.screen instanceof HubScreen screen) {
                     if(ticks==25) click(screen,510,269);
                     if(ticks==36) click(screen,311,246);
@@ -118,35 +114,6 @@ public final class ClientCheck implements ClientModInitializer {
             }
             if(saved==5 || ticks>230) client.stop();
         });
-    }
-    // Create the same long-lived jobs as visiting two dimensions without loading a player save.
-    private static void exerciseWorldCaches() {
-        try {
-            var type=Class.forName("baritone.cache.WorldData");
-            var constructor=type.getDeclaredConstructor(java.nio.file.Path.class,
-                net.minecraft.world.level.dimension.DimensionType.class,net.minecraft.resources.ResourceKey.class);
-            constructor.setAccessible(true);
-            for(int i=0;i<2;i++) {
-                var world=constructor.newInstance(java.nio.file.Path.of("cache-check",Integer.toString(i)),
-                    null,net.minecraft.world.level.Level.OVERWORLD);
-                type.getMethod("onClose").invoke(world);
-            }
-        } catch(ReflectiveOperationException ex) {
-            throw new AssertionError("Cannot exercise embedded Baritone cache",ex);
-        }
-    }
-    private static void checkCacheWorkers() {
-        int workers=0;
-        for(var entry:Thread.getAllStackTraces().entrySet()) {
-            for(var frame:entry.getValue()) {
-                if(!frame.getClassName().startsWith("baritone.cache.CachedWorld")) continue;
-                if(!entry.getKey().isDaemon()) throw new AssertionError("Baritone blocks JVM exit: "+entry.getKey());
-                workers++;
-                break;
-            }
-        }
-        if(workers<4) throw new AssertionError("Missing Baritone cache jobs: "+workers);
-        System.out.println("MomoHub verified daemon cache workers="+workers);
     }
     private void checkBinding(String id,String expected) {
         var file=FabricLoader.getInstance().getConfigDir().resolve("momohub.json");
