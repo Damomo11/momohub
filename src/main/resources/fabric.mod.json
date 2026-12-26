@@ -6,7 +6,10 @@
   "environment": "*",
   "authors": ["Damomo1"],
   "icon": "assets/momohub/icon.png",
-  "contact": { "sources": "https://github.com/${repository}" },
+  "contact": {
+    "sources": "https://github.com/${repository}",
+    "issues": "https://github.com/${repository}/issues/new?template=bug_report.yml"
+  },
   "languageAdapters": { "momohub": "dev.momohub.VersionAdapter" },
   "mixins": [
     {"config": "momohub.shulker.mixins.json", "environment": "client"},

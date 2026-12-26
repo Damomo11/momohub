@@ -58,7 +58,7 @@ final class SettingsPanel {
         }
         if(status.phase()==AVAILABLE || status.phase()==STAGED) p.fill(oval(270,172,8,8),GOLD);
         linkButton(p,"GitHub",PROJECT_URL,461);
-        linkButton(p,"报告 BUG",PROJECT_URL+"/issues/new",605);
+        linkButton(p,"报告 BUG",PROJECT_URL+"/issues/new?template=bug_report.yml",605);
         hub.rule(p,56,228,680);
         if(settingsTab==1) { updatePage(p,status); return; }
         var rows=general(prefs);

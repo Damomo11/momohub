@@ -493,7 +493,7 @@ class HubTest {
         click(210,190);
         click(671,190);
         String project="https://github.com/"+BuildInfo.CURRENT.repository();
-        assertEquals(java.util.List.of(project,project+"/issues/new"),copied);
+        assertEquals(java.util.List.of(project,project+"/issues/new?template=bug_report.yml"),copied);
         click(660,417);
         assertFalse(prefs.automatic);
     }

@@ -8,28 +8,10 @@ body:
       value: |
         提交前可以[搜索已有问题](https://github.com/Damomo11/momohub/issues?q=is%3Aissue)。已有相同问题时，欢迎在原帖补充你的环境或复现步骤。
 
-  - type: dropdown
-    id: module
-    attributes:
-      label: 涉及哪个功能？
-      options:
-        - 宝库追踪
-        - 木桶仓库
-        - 自动交易
-        - 自动地毯画
-        - 自动回复
-        - 灵魂出窍加强
-        - 乐魂控制加强
-        - 菜单、快捷键或自动更新
-        - 其他或不确定
-    validations:
-      required: true
-
   - type: input
     id: minecraft-version
     attributes:
       label: Minecraft 版本
-      placeholder: 例如 26.1.2
     validations:
       required: true
 
@@ -38,7 +20,6 @@ body:
     attributes:
       label: MomoHub 版本
       description: 可以填写 mods 文件夹里的完整 JAR 文件名。
-      placeholder: 例如 0.3.3
     validations:
       required: true
 
@@ -59,7 +40,7 @@ body:
     id: behavior
     attributes:
       label: 实际发生了什么？你预期会怎样？
-      description: 如果是更新后才出现的问题，可以注明上一个正常的版本。
+      description: 请说明问题发生在哪里。如果是更新后才出现的问题，可以注明上一个正常的版本。
     validations:
       required: true
 
@@ -69,8 +50,8 @@ body:
       label: 复现步骤
       description: 请按顺序写下使用的设置和操作。如果是偶发问题，请描述出现前最后做了什么。
       placeholder: |
-        1. 打开某项功能，使用以下设置……
-        2. 进入世界后执行……
+        1. 准备游戏环境和所需设置……
+        2. 执行以下操作……
         3. 观察到……
     validations:
       required: true
