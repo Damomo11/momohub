@@ -3,6 +3,9 @@ package dev.momohub.vault.runtime;
 import dev.momohub.vault.VaultOptions;
 import dev.momohub.vault.VaultTrash;
 import dev.momohub.vault.VaultKey;
+import dev.momohub.vault.VaultStorage;
+import java.nio.file.Path;
+import org.junit.jupiter.api.io.TempDir;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.VaultBlock;
 import net.minecraft.world.level.block.entity.vault.VaultBlockEntity;
@@ -137,7 +140,54 @@ class VaultAutomationTest {
         return new VaultClient.Tracked(new VaultBlockEntity(new BlockPos(x,64,0),state),new VaultKey("s","d",x,64,0));
     }
 
-    @Test void automaticUseIsIndependentOfRenderingAndHappensOncePerVisit() {
+    @Test void inactiveProbeDoesNotBlockOpeningWhenEachVaultActivates() {
+        var automation=new VaultAutomation();
+        var options=new VaultOptions();
+        var eye=new Vec3(0.5,64.5,0.5);
+        for(int x=1;x<=4;x++) {
+            var inactive=vault(x,VaultState.INACTIVE);
+            assertNotNull(automation.candidateHit(inactive,eye,4.5,options));
+            automation.attempted(inactive,x);
+            assertNull(automation.candidateHit(inactive,eye,4.5,options));
+        }
+        for(int x=1;x<=4;x++) {
+            var active=vault(x,VaultState.ACTIVE);
+            automation.updateReach(eye,4.5);
+            assertNotNull(automation.candidateHit(active,eye,4.5,options),"Activation after early probe, x="+x);
+            automation.attempted(active,5+x);
+            assertNull(automation.candidateHit(active,eye,4.5,options));
+        }
+    }
+
+    @Test void oneMissedActiveUseCanRetryWithoutRepeatingConfirmedOrInactiveUses(@TempDir Path dir) {
+        var storage=new VaultStorage(dir.resolve("vaults.json"));
+        var automation=new VaultAutomation();
+        var options=new VaultOptions();
+        var eye=new Vec3(0.5,64.5,0.5);
+        var missed=vault(1,VaultState.ACTIVE);
+        var success=vault(2,VaultState.ACTIVE);
+        var hidden=vault(3,VaultState.INACTIVE);
+        storage.exclude(missed.key(),100);
+        assertNotNull(automation.candidateHit(missed,eye,4.5,options));
+        automation.attempted(missed,10);
+        automation.attempted(success,11);
+        automation.attempted(hidden,12);
+        success.entity().setBlockState(Blocks.VAULT.defaultBlockState().setValue(VaultBlock.STATE,VaultState.UNLOCKING));
+        automation.pollConfirmations(17,storage);
+        assertTrue(storage.isExcluded(success.key()));
+        assertFalse(storage.isExcluded(hidden.key()));
+        assertNull(automation.candidateHit(missed,eye,4.5,options));
+        automation.pollConfirmations(18,storage);
+        assertNotNull(automation.candidateHit(missed,eye,4.5,options));
+        automation.attempted(missed,18);
+        automation.pollConfirmations(80,storage);
+        assertNull(automation.candidateHit(missed,eye,4.5,options));
+        assertNull(automation.candidateHit(vault(2,VaultState.ACTIVE),eye,4.5,options));
+        assertNull(automation.candidateHit(hidden,eye,4.5,options));
+        assertNotNull(automation.candidateHit(vault(3,VaultState.ACTIVE),eye,4.5,options));
+    }
+
+    @Test void automaticUseIsIndependentOfRenderingAndResetsOnReentry() {
         var automation=new VaultAutomation();
         var options=new VaultOptions();
         options.renderTracers=false;
@@ -148,7 +198,7 @@ class VaultAutomationTest {
         assertNotNull(automation.candidateHit(first,eye,4.5,options));
         automation.attempted(first,10);
         for(int i=0;i<80;i++) automation.updateReach(eye,4.5);
-        assertNull(automation.candidateHit(vault(2,VaultState.ACTIVE),eye,4.5,options));
+        assertNull(automation.candidateHit(vault(2,VaultState.INACTIVE),eye,4.5,options));
         assertNotNull(automation.candidateHit(second,eye,4.5,options));
         automation.attempted(second,11);
         automation.resetNearby(new BlockPos(0,64,0),2);

@@ -12,10 +12,8 @@ import dev.momohub.vault.VaultStorage;
 import dev.momohub.vault.VaultTrash;
 import java.util.Collection;
 import java.util.HashMap;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.ChatScreen;
 import net.minecraft.client.gui.screens.Screen;
@@ -40,10 +38,11 @@ import net.minecraft.world.phys.Vec3;
 final class VaultAutomation {
     private record Target(VaultClient.Tracked vault, BlockHitResult hit, Item key, int slot, double distance) {}
     private static final List<AABB> VAULT_SHAPE=List.of(new AABB(BlockPos.ZERO));
-    private static final int CONFIRM_TICKS=40;
+    private static final int RETRY_TICKS=8, CONFIRM_TICKS=40;
     private final Map<VaultClient.Tracked,Integer> pending=new HashMap<>();
-    // Visibility and server confirmation do not decide whether we already used a key on this pass.
-    private final Set<VaultKey> tried=new HashSet<>();
+    // A key used before activation cannot unlock a vanilla vault. Keep that probe separate.
+    private enum Visit { PROBED, WAITING, RETRY, DONE }
+    private final Map<VaultKey,Visit> visits=new HashMap<>();
     private LocalPlayer owner;
     private int nextDrop;
     private boolean usingKey;
@@ -63,21 +62,23 @@ final class VaultAutomation {
         owner=null;
         nextDrop=0;
         pending.clear();
-        tried.clear();
+        visits.clear();
         VaultRefill.reset();
     }
 
     void resetNearby(BlockPos center,int radius) {
-        tried.removeIf(key->VaultGeometry.inRange(key,center.getX(),center.getY(),center.getZ(),radius));
+        visits.keySet().removeIf(key->VaultGeometry.inRange(key,center.getX(),center.getY(),center.getZ(),radius));
         pending.keySet().removeIf(v->VaultGeometry.inRange(v.key(),center.getX(),center.getY(),center.getZ(),radius));
     }
 
     void updateReach(Vec3 eye,double reach) {
-        tried.removeIf(key->new AABB(new BlockPos(key.x(),key.y(),key.z())).distanceToSqr(eye)>reach*reach);
+        visits.keySet().removeIf(key->new AABB(new BlockPos(key.x(),key.y(),key.z())).distanceToSqr(eye)>reach*reach);
     }
 
     void attempted(VaultClient.Tracked vault,int tick) {
-        tried.add(vault.key());
+        boolean active=vault.entity().getBlockState().getValue(VaultBlock.STATE)==VaultState.ACTIVE;
+        var next=visits.get(vault.key())==Visit.RETRY?Visit.DONE:Visit.WAITING;
+        visits.put(vault.key(),active?next:Visit.PROBED);
         pending.put(vault,tick);
     }
 
@@ -90,20 +91,9 @@ final class VaultAutomation {
         }
         if(player==null || client.level==null || client.gameMode==null) return;
         int now=player.tickCount;
-        if(!enabled || !options.autoOpen) tried.clear();
-        else if(!tried.isEmpty()) updateReach(player.getEyePosition(),Math.min(options.openRange,player.blockInteractionRange()));
-        // Keep listening for late replies even after a minecart has passed the vault.
-        pending.entrySet().removeIf(entry->{
-            var vault=entry.getKey();
-            if(vault.entity().isRemoved()) return true;
-            var state=vault.entity().getBlockState();
-            if(state.hasProperty(VaultBlock.STATE)
-                && (state.getValue(VaultBlock.STATE)==VaultState.UNLOCKING || state.getValue(VaultBlock.STATE)==VaultState.EJECTING)) {
-                storage.exclude(vault.key(),System.currentTimeMillis());
-                return true;
-            }
-            return now-entry.getValue()>=CONFIRM_TICKS;
-        });
+        if(!enabled || !options.autoOpen) visits.clear();
+        else if(!visits.isEmpty()) updateReach(player.getEyePosition(),Math.min(options.openRange,player.blockInteractionRange()));
+        pollConfirmations(now,storage);
         boolean ready=enabled && options.automationEnabled() && player.isAlive() && !player.isSpectator()
             && acceptsScreen(client) && !client.isPaused()
             && !player.isUsingItem() && !client.options.keyUse.isDown() && !client.options.keyAttack.isDown();
@@ -123,14 +113,34 @@ final class VaultAutomation {
         }
     }
 
+    // Keep listening for late replies even after a minecart has passed the vault.
+    void pollConfirmations(int now,VaultStorage storage) {
+        pending.entrySet().removeIf(entry->{
+            var vault=entry.getKey();
+            if(vault.entity().isRemoved()) return true;
+            var state=vault.entity().getBlockState();
+            if(state.hasProperty(VaultBlock.STATE)
+                && (state.getValue(VaultBlock.STATE)==VaultState.UNLOCKING || state.getValue(VaultBlock.STATE)==VaultState.EJECTING)) {
+                visits.replace(vault.key(),Visit.DONE);
+                storage.exclude(vault.key(),System.currentTimeMillis());
+                return true;
+            }
+            int elapsed=now-entry.getValue();
+            if(elapsed>=RETRY_TICKS) visits.replace(vault.key(),Visit.WAITING,Visit.RETRY);
+            return elapsed>=CONFIRM_TICKS;
+        });
+    }
+
     BlockHitResult candidateHit(VaultClient.Tracked vault,Vec3 eye,double reach,VaultOptions options) {
         var entity=vault.entity();
         var pos=entity.getBlockPos();
-        if(entity.isRemoved() || !pos.closerToCenterThan(eye,reach+1) || tried.contains(vault.key())) return null;
+        if(entity.isRemoved() || !pos.closerToCenterThan(eye,reach+1)) return null;
         var state=entity.getBlockState();
         if(!state.hasProperty(VaultBlock.STATE) || !options.accepts(VaultClient.isOminous(state))) return null;
         var phase=state.getValue(VaultBlock.STATE);
         if(phase==VaultState.UNLOCKING || phase==VaultState.EJECTING) return null;
+        var visit=visits.get(vault.key());
+        if(visit!=null && (phase!=VaultState.ACTIVE || (visit!=Visit.PROBED && visit!=Visit.RETRY))) return null;
         return vaultHit(eye,pos,reach);
     }
 
