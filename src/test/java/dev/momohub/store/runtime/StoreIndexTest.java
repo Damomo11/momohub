@@ -1,16 +1,51 @@
 package dev.momohub.store.runtime;
 
 import java.util.*;
+import java.nio.file.Path;
 import dev.momohub.TestItems;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.item.*;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 import static org.junit.jupiter.api.Assertions.*;
 
 class StoreIndexTest {
     @BeforeAll static void loadItems() {
         TestItems.registries();
+    }
+
+    @Test void smallerScanReplacesOnlyItsWarehouseAndSurvivesReload(@TempDir Path dir) {
+        var cache=new StoreCache(dir,"rescan",TestItems.registries());
+        cache.barrels.putAll(cache.loading.join());
+        var near=new BlockPos(1,0,0);
+        var far=new BlockPos(80,0,0);
+        var other=new BlockPos(300,0,0);
+        var stone=new Stock(new ItemStack(Items.STONE));
+        cache.update(near,1,List.of(new ItemStack(Items.STONE,2)));
+        cache.update(far,1,List.of(new ItemStack(Items.STONE,32)));
+        cache.update(other,2,List.of(new ItemStack(Items.STONE,5)));
+
+        var scan=cache.new Scan(1);
+        assertEquals(0,scan.index.size);
+        scan.record(near,List.of(new ItemStack(Items.STONE,7)));
+        assertEquals(34,cache.index(1).loose.get(stone));
+        scan.commit();
+        assertEquals(1,cache.index(1).size);
+        assertEquals(7,cache.index(1).loose.get(stone));
+        assertEquals(27*64-7,cache.index(1).capacity(stone));
+        assertFalse(cache.barrels.containsKey(far));
+        assertEquals(5,cache.index(2).loose.get(stone));
+        cache.save();
+
+        var loaded=new StoreCache(dir,"rescan",TestItems.registries());
+        loaded.barrels.putAll(loaded.loading.join());
+        assertEquals(Set.of(near,other),loaded.barrels.keySet());
+        assertEquals(7,loaded.index(1).loose.get(stone));
+        var empty=loaded.new Scan(1);
+        empty.commit();
+        assertEquals(0,loaded.index(1).size);
+        assertEquals(Set.of(other),loaded.barrels.keySet());
     }
 
     @Test void pickupAndDepositIndicesFollowBarrelReplacementAndUnresolvedSlots() {

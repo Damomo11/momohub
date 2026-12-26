@@ -34,6 +34,43 @@ final class StoreCache {
     private int unavailable;
     int unavailable() { return unavailable; }
 
+    // Keep the previous inventory usable until both Servux and local reads finish.
+    final class Scan {
+        final StoreIndex index=new StoreIndex();
+        private final Map<BlockPos,Barrel> read=new HashMap<>();
+        private final Set<BlockPos> removed=new HashSet<>();
+        private final long warehouse;
+
+        Scan(long warehouse) {
+            this.warehouse=warehouse;
+        }
+
+        void missing(BlockPos pos) {
+            removed.add(pos);
+        }
+
+        void record(BlockPos pos,List<ItemStack> stacks) {
+            var previous=read.put(pos,new Barrel(warehouse,stacks,List.of()));
+            if(previous!=null) index.change(pos,previous.stacks(),0,-1);
+            index.change(pos,stacks,0,1);
+        }
+
+        void commit() {
+            // Drop the entire old index, including barrels outside the new radius.
+            barrels.values().removeIf(barrel->{
+                if(barrel.warehouse()!=warehouse) return false;
+                unavailable-=barrel.unresolved().size();
+                return true;
+            });
+            removed.forEach(StoreCache.this::remove);
+            // A larger scan can also take over individual barrels from another warehouse.
+            read.keySet().forEach(StoreCache.this::remove);
+            barrels.putAll(read);
+            indexes.put(warehouse,index);
+            dirty=true;
+        }
+    }
+
     StoreCache(Path dir,String identity,HolderLookup.Provider registries) {
         file=dir.resolve(UUID.nameUUIDFromBytes(identity.getBytes(StandardCharsets.UTF_8))+".nbt");
         this.registries=registries;

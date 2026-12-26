@@ -44,8 +44,9 @@ public final class StoreClient {
     private final StoreWalk walk=new StoreWalk();
     private final Deque<BlockPos> targets=new ArrayDeque<>(),fallback=new ArrayDeque<>();
     private final Map<BlockPos,Integer> sent=new LinkedHashMap<>();
-    private int tick,timeout,total,done,missed;
-    private boolean scanning,remote,handshake;
+    private int tick,timeout,total,missed;
+    private StoreCache.Scan scan;
+    private boolean remote,handshake;
     private BlockPos current;
     private Iterator<BlockPos> looseTargets=Collections.emptyIterator();
     private boolean awaitingBarrel;
@@ -225,7 +226,10 @@ public final class StoreClient {
             return;
         }
         if(!level.hasChunkAt(current) || !level.getBlockState(current).is(Blocks.BARREL)) {
-            if(level.hasChunkAt(current)) cache.remove(current);
+            if(level.hasChunkAt(current)) {
+                if(scan!=null) scan.missing(current);
+                else cache.remove(current);
+            }
             skip(); return;
         }
         double reach=BarrelBuilder.reach(client,prefs);
@@ -270,14 +274,14 @@ public final class StoreClient {
         found.sort(Comparator.comparingDouble(origin::distSqr));
         warehouse=found.stream().map(cache.barrels::get).filter(Objects::nonNull)
             .map(StoreCache.Barrel::warehouse).findFirst().orElse(origin.asLong());
-        for(var p:new ArrayList<>(cache.barrels.keySet()))
-            if(p.distSqr(origin)<=r2 && level.hasChunkAt(p) && !level.getBlockState(p).is(Blocks.BARREL)) cache.remove(p);
+        scan=cache.new Scan(warehouse);
+        for(var p:cache.barrels.keySet())
+            if(p.distSqr(origin)<=r2 && level.hasChunkAt(p) && !level.getBlockState(p).is(Blocks.BARREL)) scan.missing(p);
         targets.addAll(found);
-        scanning=true;
-        total=targets.size(); done=missed=0;
+        total=targets.size(); missed=0;
         note="";
         show();
-        if(total==0) { finish("范围内没有木桶"); return; }
+        if(total==0) { complete(); return; }
         remote=prefs.store.servux && StoreServux.start();
         handshake=remote;
         timeout=remote?tick+65:0;
@@ -322,8 +326,7 @@ public final class StoreClient {
         try {
             if(tag==null || !tag.getStringOr("id","minecraft:barrel").equals("minecraft:barrel")
                 || !s.level.getBlockState(pos).is(Blocks.BARREL)) throw new IllegalArgumentException();
-            s.cache.update(pos,s.warehouse,StoreCache.items(s.level.registryAccess(),tag));
-            s.done++;
+            s.scan.record(pos,StoreCache.items(s.level.registryAccess(),tag));
         } catch(RuntimeException badData) { s.fallback.add(pos); }
     }
 
@@ -372,9 +375,8 @@ public final class StoreClient {
         }
         var stacks=Stock.read(opened);
         if(unpacking) { handleBox(stacks); return; }
-        if(scanning) {
-            cache.update(current,warehouse,stacks);
-            done++;
+        if(scan!=null) {
+            scan.record(current,stacks);
             next();
             return;
         }
@@ -468,6 +470,7 @@ public final class StoreClient {
         }
     }
     private void complete() {
+        if(scan!=null) scan.commit();
         if(batchTotal>0) {
             if(moved==wanted) batchDone++;
             if(!batch.isEmpty()) { next(); targets.clear(); startBatchItem(); return; }
@@ -486,7 +489,8 @@ public final class StoreClient {
         current=null; confirm=false; planned=0;
     }
     private String result() {
-        if(scanning) return "已同步 "+done+" 个木桶"+(missed==0?"":"，未读取 "+missed+" 个");
+        if(scan!=null) return total==0?"范围内没有木桶":
+            "已同步 "+scan.index.size+" 个木桶"+(missed==0?"":"，未读取 "+missed+" 个");
         return (deposit?"已存入 ":"已取出 ")+moved+" / "+wanted+
             (moved<wanted && missed>0?" · 部分木桶未能打开":"");
     }
@@ -502,7 +506,7 @@ public final class StoreClient {
         stopRemote();
         travel.cancel(client);
         next();
-        targets.clear(); key=null; scanning=whole=false;
+        targets.clear(); key=null; scan=null; whole=false;
         prefs.automation.release(STORE);
         note=text;
         cache.save();
@@ -517,11 +521,11 @@ public final class StoreClient {
     boolean quick() { return prefs.store.quickShulker; }
     void toggleBoxes() { prefs.store.showBoxes=!prefs.store.showBoxes; saveBoxes=true; }
     void savePreferences() { if(saveBoxes && prefs.save()) saveBoxes=false; }
-    StoreIndex index() { return cache.index(warehouse); }
-    boolean busy() { return scanning || key!=null; }
+    StoreIndex index() { return scan!=null?scan.index:cache.index(warehouse); }
+    boolean busy() { return scan!=null || key!=null; }
     String status() {
-        if(scanning) return (handshake?"连接 Servux":remote?"Servux 同步":
-            travel.moving() || walk.moving()?"移动中":"读取木桶")+"  "+(done+missed)+" / "+total;
+        if(scan!=null) return (handshake?"连接 Servux":remote?"Servux 同步":
+            travel.moving() || walk.moving()?"移动中":"读取木桶")+"  "+(scan.index.size+missed)+" / "+total;
         if(loan!=null) return cancelling?"停止中 · 正在归还潜影盒":
             switch(loan.phase) { case OPEN,WAIT,EXTRACT -> "拆盒取货"; default -> "归还潜影盒"; };
         if(key!=null) return (travel.moving() || walk.moving()?"移动中":deposit?"存入中":"取出中")+"  "+moved+" / "+wanted;
