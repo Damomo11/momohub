@@ -4,6 +4,7 @@ import dev.momohub.platform.ScreenCompat;
 import dev.momohub.platform.InventoryCompat;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.gui.screens.ChatScreen;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.client.player.LocalPlayer;
 import dev.momohub.platform.ContainerGuard;
@@ -20,6 +21,7 @@ public final class VaultRefill {
     private record Request(LocalPlayer player, int slot, ItemStack box, Item key) {}
     private static Request request;
     private static AbstractContainerMenu opened;
+    private static boolean closing;
     private static int timeout, retryAfter;
 
     private VaultRefill() {}
@@ -55,7 +57,9 @@ public final class VaultRefill {
     }
 
     public static boolean hide(Minecraft client,Screen screen) {
-        if(request==null || opened!=null || client.player!=request.player || ScreenCompat.current(client)!=null
+        // LocalPlayer.closeContainer also clears the current screen. Keep the chat draft intact.
+        if(closing && screen==null && ScreenCompat.current(client) instanceof ChatScreen) return true;
+        if(request==null || opened!=null || client.player!=request.player || !VaultAutomation.acceptsScreen(client)
             || !(screen instanceof AbstractContainerScreen<?> box)) return false;
         var menu=box.getMenu();
         if(menu!=client.player.containerMenu || !ContainerGuard.layout(menu,client.player.getInventory())) return false;
@@ -91,7 +95,9 @@ public final class VaultRefill {
                 if(source<0 && --timeout>0) return true;
                 if(source>=0 && matchesBox(request.box,i->menu.getSlot(i).getItem())) moved=take(client,source);
             }
-            player.closeContainer();
+            closing=true;
+            try { player.closeContainer(); }
+            finally { closing=false; }
         }
         reset();
         retryAfter=player.tickCount+(moved?5:200);

@@ -10,7 +10,7 @@ import static dev.momohub.ui.ConfigForm.*;
 final class VaultForm {
     private VaultForm() {}
 
-    static ConfigForm create(VaultOptions options,Runnable calculatePath,Runnable clearPath) {
+    static ConfigForm create(VaultOptions options,Runnable calculatePath,Runnable clearPath,Runnable resetNearby) {
         return new ConfigForm(List.of(
             new Section("显示",List.of(
                 new Choice("追踪宝库",kindLabels(),()->options.kind.ordinal(),
@@ -30,7 +30,9 @@ final class VaultForm {
             new Section("已开启",List.of(
                 new Choice("已开启宝库",excludedLabels(),()->options.excludedMode.ordinal(),
                     index->options.excludedMode=VaultOptions.ExcludedMode.values()[index]),
-                color("已开启颜色",()->options.excludedColor,value->options.excludedColor=value))),
+                color("已开启颜色",()->options.excludedColor,value->options.excludedColor=value),
+                new Numeric("重置附近宝库冷却 · 半径（仅本号）","格",1,VaultOptions.MAX_RESET_RADIUS,1,false,
+                    ()->options.resetRadius,value->options.resetRadius=value,new Action("立即重置",resetNearby)))),
             new Section("刷新",List.of(
                 new Toggle("启用定时刷新",()->options.refreshEnabled,value->options.refreshEnabled=value),
                 new Choice("刷新范围",scopeLabels(),()->options.refreshScope.ordinal(),

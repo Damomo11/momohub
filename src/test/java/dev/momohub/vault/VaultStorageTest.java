@@ -69,6 +69,48 @@ class VaultStorageTest {
         assertEquals(0, storage.size());
     }
 
+    @Test void nearbyResetIncludesBoundaryAndOnlyTouchesCurrentWorld() {
+        var file=dir.resolve("nearby.json");
+        var center=new VaultKey("s","d",-100,64,10);
+        var edge=new VaultKey("s","d",-97,68,10);
+        var above=new VaultKey("s","d",-97,69,10);
+        var far=new VaultKey("s","d",9900,64,10);
+        var otherWorld=new VaultKey("s","other",-100,64,10);
+        var otherServer=new VaultKey("other","d",-100,64,10);
+        try(var storage=VaultStorage.deferred(file)) {
+            for(var key:java.util.List.of(center,edge,above,far,otherWorld,otherServer)) storage.exclude(key,1);
+            assertEquals(2,storage.resetNearby("s","d",-100,64,10,5));
+            assertEquals(0,storage.resetNearby("s","d",-100,64,10,5));
+            assertTrue(storage.isExcluded(above));
+            assertEquals(1,storage.resetNearby("s","d",-100,64,10,10000));
+        }
+        var saved=new VaultStorage(file);
+        saved.load();
+        assertEquals(3,saved.size());
+        for(var key:java.util.List.of(far,otherWorld,otherServer)) assertTrue(saved.isExcluded(key));
+    }
+
+    @Test void nearbyResetAndSubsequentOpeningsArePrivateEvenWithLegacyRecords() throws Exception {
+        var old=dir.resolve("momohub-vaults.json");
+        var legacyKey=new VaultKey("s","d",0,64,0);
+        var newKey=new VaultKey("s","d",1,64,0);
+        new VaultStorage(old).exclude(legacyKey,100);
+        String oldContent=Files.readString(old);
+        var a=java.util.UUID.randomUUID();
+        var b=java.util.UUID.randomUUID();
+        try(var first=VaultStorage.forPlayer(dir,a); var second=VaultStorage.forPlayer(dir,b)) {
+            assertEquals(1,first.resetNearby("s","d",0,64,0,64));
+            assertTrue(second.isExcluded(legacyKey));
+            second.exclude(newKey,200);
+        }
+        try(var first=VaultStorage.forPlayer(dir,a); var second=VaultStorage.forPlayer(dir,b)) {
+            assertEquals(0,first.size());
+            assertTrue(second.isExcluded(legacyKey));
+            assertTrue(second.isExcluded(newKey));
+        }
+        assertEquals(oldContent,Files.readString(old));
+    }
+
     @Test void refreshDisabledLeavesRecordsAlone() {
         var storage = new VaultStorage(dir.resolve("off.json"));
         var key = new VaultKey("s", "d", 0, 0, 0);

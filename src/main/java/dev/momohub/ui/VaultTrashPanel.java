@@ -2,9 +2,12 @@ package dev.momohub.ui;
 
 import dev.momohub.vault.VaultTrash;
 import dev.momohub.vault.VaultTrash.Node;
+import dev.momohub.store.StoreSearch;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
+import java.util.LinkedHashSet;
 import java.util.Set;
 import static dev.momohub.ui.Glyph.*;
 import static dev.momohub.ui.Pen.*;
@@ -15,12 +18,44 @@ final class VaultTrashPanel {
     private record Entry(Node node,int depth) {}
     private final Set<Node> expanded=new HashSet<>();
     private final List<Entry> rows=new ArrayList<>();
+    private List<String> matches;
     final List<Hub.ItemIcon> icons=new ArrayList<>();
     private int offset;
 
     void reset() {
         expanded.clear();
-        rebuild();
+        filter("");
+    }
+
+    void filter(String text) {
+        offset=0;
+        String query=text.strip().toLowerCase(Locale.ROOT);
+        if(query.isEmpty()) {
+            matches=null;
+            rebuild();
+            return;
+        }
+        rows.clear();
+        search(VaultTrash.ROOT,query);
+        matches=rows.stream().map(e->e.node.ids().getFirst()).toList();
+    }
+
+    private void search(Node parent,String query) {
+        for(var child:parent.children()) {
+            boolean found=query.isEmpty() || StoreSearch.index(child.label()).contains(query);
+            if(child.group()) search(child,found?"":query);
+            else if(found || child.icon().contains(query) || child.ids().getFirst().contains(query)
+                || alias(child.icon()).contains(query)) rows.add(new Entry(child,0));
+        }
+    }
+
+    private static String alias(String icon) {
+        return switch(icon) {
+            case "minecraft:emerald_block" -> StoreSearch.index("绿块");
+            case "minecraft:golden_carrot" -> StoreSearch.index("金萝卜")+" jinluobo jinhuluobo";
+            case "minecraft:flow_banner_pattern" -> StoreSearch.index("涡流图案");
+            default -> "";
+        };
     }
 
     private void rebuild() {
@@ -43,21 +78,30 @@ final class VaultTrashPanel {
     void scroll(int step) {
         offset=Math.clamp(offset+step,0,Math.max(0,rows.size()-LIMIT));
     }
-    int height() { return 165+Math.min(rows.size(),LIMIT)*GAP; }
+    int height() { return 165+Math.clamp(rows.size(),1,LIMIT)*GAP; }
 
     void paint(Hub hub,Pen p,ConfigForm.Trash trash,Runnable save,Runnable close) {
         icons.clear();
         var selected=new HashSet<>(trash.get().get());
-        p.title(trash.label(),258,121,25,INK);
-        p.label("已选 "+selected.size()+" / "+VaultTrash.ROOT.ids().size(),380,122,17,BLUE);
-        hub.configButton(p,"trashAll",549,103,88,"全选",()->{
-            trash.set().accept(VaultTrash.ROOT.ids());
-            save.run();
-        });
-        hub.configButton(p,"trashClear",647,103,102,"清空",()->{ trash.set().accept(List.of()); save.run(); });
-        boolean hot=hub.target("editClose",765,98,46,46,close);
-        X.at(p,788,121,22,hot?ON:INK);
-        p.label("点击分类展开，勾选方框可整类选择。",259,158,16,SUB);
+        p.title(trash.label(),258,114,25,INK);
+        p.label("已选 "+selected.size()+" / "+VaultTrash.ROOT.ids().size(),380,115,17,BLUE);
+        var scope=matches==null?VaultTrash.ROOT.ids():matches;
+        if(!scope.isEmpty()) {
+            hub.configButton(p,"trashAll",537,96,102,matches==null?"全选":"全选结果",()->{
+                var next=new LinkedHashSet<>(trash.get().get());
+                next.addAll(scope);
+                trash.set().accept(matches==null?scope:List.copyOf(next));
+                save.run();
+            });
+            hub.configButton(p,"trashClear",647,96,102,matches==null?"清空":"取消结果",()->{
+                var next=new LinkedHashSet<>(trash.get().get());
+                next.removeAll(scope);
+                trash.set().accept(List.copyOf(next));
+                save.run();
+            });
+        } else p.center("没有匹配的物品",528,TOP+18,17,SUB);
+        boolean hot=hub.target("editClose",765,91,46,46,close);
+        X.at(p,788,114,22,hot?ON:INK);
         for(int i=offset;i<Math.min(rows.size(),offset+LIMIT);i++) {
             var entry=rows.get(i);
             var node=entry.node;
@@ -81,7 +125,7 @@ final class VaultTrashPanel {
             if(partial) p.fill(round(735,y+17,12,2,1),0xFFFFFF);
         }
         int footer=83+height()-35;
-        p.label("整组丢弃，钻石装备有三种及以上附魔时保留。",259,footer,16,0x934622);
+        p.label("整组丢弃，保留副手及三种附魔以上的钻石装备。",259,footer,15,0x934622);
         if(rows.size()>LIMIT) {
             int track=GAP*LIMIT-4,thumb=Math.max(22,track*LIMIT/rows.size());
             int y=TOP+(track-thumb)*offset/(rows.size()-LIMIT);

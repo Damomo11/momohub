@@ -70,7 +70,7 @@ public final class AxShulkersArrowRefill {
         if(owner!=player || (busy() && !prefs.automation.owns(CROSSBOW))) { resetState(); owner=player; }
         if(!prefs.automation.available(CROSSBOW)) return false;
         boolean enabled=prefs.active("crossbow") && !prefs.active("soul") && player!=null && player.isAlive()
-            && client.isWindowActive() && ScreenCompat.current(client)==null && client.options.keyUse.isDown();
+            && !client.isPaused() && ScreenCompat.current(client)==null && client.options.keyUse.isDown();
         if(!enabled && state==State.IDLE) { retryCooldown=0; return false; }
         ItemStack bow=ItemStack.EMPTY;
         if(enabled) {

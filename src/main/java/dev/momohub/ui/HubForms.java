@@ -16,7 +16,7 @@ final class HubForms {
             case "trident","beacon" -> new ConfigForm(List.of(
                 new Section("使用与按键",List.of(new Key("启动或停止",id)))));
             case "trade" -> TradeForm.create(p.tradeOptions());
-            case "vault" -> VaultForm.create(p.vaultOptions(),p.calculateVaultPath,p.clearVaultPath);
+            case "vault" -> VaultForm.create(p.vaultOptions(),p.calculateVaultPath,p.clearVaultPath,p.resetNearbyVaults);
             case "soul" -> SoulForm.create(p.soulOptions());
             case "crossbow" -> CrossbowForm.create(p.crossbowOptions());
             case "reply" -> ReplyForm.create(p);

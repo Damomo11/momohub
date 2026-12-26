@@ -394,6 +394,35 @@ class HubTest {
         assertTrue(hub.itemIcons().isEmpty());
     }
 
+    @Test void vaultSearchFindsCollapsedItemsAndBulkChangesOnlyMatches() {
+        paint();
+        click(229,405); click(488,245); click(674,532);
+        var o=prefs.vaultOptions();
+        click(348,156);
+        hub.type("  TIEKUAI  "); paint();
+        assertEquals(1,hub.itemIcons().size());
+        click(340,199);
+        assertEquals(java.util.List.of("minecraft:iron_block"),o.trashItems);
+        hub.search(); hub.type("wlqzta"); paint();
+        assertEquals("minecraft:flow_banner_pattern",hub.itemIcons().getFirst().id());
+        hub.search(); hub.type("涡流"); paint();
+        assertEquals(2,hub.itemIcons().size());
+        click(586,121);
+        assertEquals(3,o.trashItems.size());
+        click(701,121);
+        assertEquals(java.util.List.of("minecraft:iron_block"),o.trashItems);
+        hub.search(); hub.type("绿块"); paint();
+        assertEquals("minecraft:emerald_block",hub.itemIcons().getFirst().id());
+        hub.search(); hub.type("GOLDEN_CARROT"); paint();
+        assertEquals("minecraft:golden_carrot",hub.itemIcons().getFirst().id());
+        hub.search(); hub.type("no-such-item"); paint();
+        assertTrue(hub.itemIcons().isEmpty());
+        click(683,156);
+        assertEquals(3,hub.itemIcons().size());
+        hub.escape(); paint();
+        assertFalse(hub.typing());
+    }
+
     @Test void cameraUsesRealStateAndAuxiliaryHotkeys() {
         paint();
         click(707,478);
@@ -764,6 +793,8 @@ class HubTest {
         int[] requests={0,0};
         p.calculateVaultPath=()->requests[0]++;
         p.clearVaultPath=()->requests[1]++;
+        int[] resets={0};
+        p.resetNearbyVaults=()->resets[0]++;
         var view=new Hub(p,new Updates(null,null),()->{});
         view.paint(canvas);
         // 第 5 个功能在第一列第三行；点击名称打开配置页。
@@ -858,6 +889,16 @@ class HubTest {
         view.release(550,432,0);
         view.paint(canvas);
         assertEquals(VaultColors.CYAN,p.vault.excludedColor);
+        assertEquals(64,p.vault.resetRadius);
+        assertTrue(view.click(550,422,0));
+        view.release(550,422,0);
+        view.type("10000");
+        assertEquals(0,resets[0]);
+        assertTrue(view.click(674,422,0));
+        view.release(674,422,0);
+        view.paint(canvas);
+        assertEquals(9999,Preferences.load(file).vault.resetRadius);
+        assertEquals(1,resets[0]);
         // 刷新：启用定时刷新，刷新范围改为所有维度，冷却 120 秒，重置时刻 6 时。
         assertTrue(view.click(391,245,0));
         view.release(391,245,0);

@@ -52,6 +52,7 @@ public final class Preferences {
     public transient Runnable buildStore=()->{};
     public transient Runnable calculateVaultPath=()->{};
     public transient Runnable clearVaultPath=()->{};
+    public transient Runnable resetNearbyVaults=()->{};
     public transient java.util.function.Supplier<String> storeReach=()->"进入世界后读取";
     public transient java.util.function.Supplier<String> storePlan=()->"进入世界后计算";
     public final transient Automation automation=new Automation();

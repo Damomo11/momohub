@@ -92,10 +92,13 @@ public final class Preview {
         render("vault-excluded");
         click(425,245);
         render("vault-refresh");
-        click(532,245);
+        click(488,245);
         render("vault-auto");
         click(674,532);
         render("vault-groups");
+        HUB.type("wl");
+        render("vault-search");
+        click(683,156);
         click(340,279);
         click(340,359);
         click(340,399);

@@ -62,6 +62,8 @@ subprojects { variant ->
                     s=s.replace('// legacy-ime: ', '')
                     // 1.21.11 names: payload registry entry, overlay message and render state package.
                     s=s.replace('PayloadTypeRegistry.serverboundPlay()','PayloadTypeRegistry.playC2S()')
+                       .replace('@Mixin(Minecraft.class) // focus pause owner', '@Mixin(net.minecraft.client.renderer.GameRenderer.class)')
+                       .replace('method = "pauseIfInactive"', 'method = "render"')
                        .replace('PayloadTypeRegistry.clientboundPlay()','PayloadTypeRegistry.playS2C()')
                        .replace('g.item(', 'g.renderItem(')
                        .replace('g.itemDecorations(', 'g.renderItemDecorations(')

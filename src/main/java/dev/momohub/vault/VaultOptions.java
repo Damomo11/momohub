@@ -11,6 +11,7 @@ public final class VaultOptions {
     public static final int MIN_RANGE_BLOCKS = 16;
     public static final int MAX_RANGE_BLOCKS = 2048;
     public static final int MAX_PATH_RANGE_BLOCKS = 640;
+    public static final int MAX_RESET_RADIUS = 9999;
     public static final int MIN_REFRESH_SECONDS = 60;
     public static final int MAX_REFRESH_SECONDS = 100 * 24 * 3600;
     private static final Pattern ITEM_ID = Pattern.compile("[a-z0-9_.-]+:[a-z0-9_./-]+");
@@ -44,6 +45,7 @@ public final class VaultOptions {
     public int normalColor = VaultColors.YELLOW;
     public int rangeBlocks = 512;
     public int pathRangeBlocks = 512;
+    public int resetRadius = 64;
     public boolean autoOpen, quickShulker, autoDrop;
     public int openRange = 5;
     public List<String> trashItems = List.of();
@@ -71,6 +73,7 @@ public final class VaultOptions {
         tracerColor = VaultColors.normalize(tracerColor, VaultColors.GREEN);
         rangeBlocks = clampRange(rangeBlocks);
         pathRangeBlocks = Math.clamp(pathRangeBlocks, 1, MAX_PATH_RANGE_BLOCKS);
+        resetRadius = Math.clamp(resetRadius, 1, MAX_RESET_RADIUS);
         openRange = Math.clamp(openRange, 1, 64);
         setTrashItems(trashItems == null ? List.of() : trashItems);
         refreshCooldownSeconds = Math.clamp(refreshCooldownSeconds, MIN_REFRESH_SECONDS, MAX_REFRESH_SECONDS);
@@ -94,6 +97,10 @@ public final class VaultOptions {
 
     public boolean accepts(boolean ominous) {
         return kind == VaultKind.ALL || (kind == VaultKind.OMINOUS) == ominous;
+    }
+
+    public boolean automationEnabled() {
+        return autoOpen || (autoDrop && !trashItems.isEmpty());
     }
 
     public static int clampRange(int blocks) {

@@ -23,6 +23,7 @@ final class ConfigDialog {
 
     void changed(Row editor) {
         if(editor instanceof Trial) listOffset=0;
+        if(editor instanceof Trash) trashPanel.filter(line.text());
         editError="";
     }
 
@@ -48,6 +49,12 @@ final class ConfigDialog {
             int height=trashPanel.height();
             hub.box(p,228,83,604,height);
             trashPanel.paint(hub,p,trash,hub::save,hub::dismissEditor);
+            hub.editInput(p,257,137,358,"搜索名称、拼音、首字母或物品 ID");
+            if(!line.text().isEmpty()) hub.configButton(p,"trashResetSearch",627,138,106,"清除搜索",()->{
+                line.reset("",false);
+                trashPanel.filter("");
+            });
+            else p.label("点击分类展开",639,156,16,SUB);
             return;
         }
         hub.box(p,266,151,528,380);

@@ -255,7 +255,7 @@ public final class HubScreen extends Screen {
         if(key==KEY_ESCAPE) hub.escape();
         else if(key==KEY_TAB) hub.tab(shift?-1:1);
         else if(key==KEY_RETURN || key==KEY_NUMPADENTER) hub.enter();
-        else if(key==KEY_F && ctrl && !hub.editingText()) hub.search();
+        else if(key==KEY_F && ctrl) hub.search();
         else if(key==KEY_SLASH && !hub.typing()) hub.search();
         else if(hub.typing()) {
             if(key==KEY_BACKSPACE || key==KEY_DELETE) hub.erase(key==KEY_DELETE,ctrl);

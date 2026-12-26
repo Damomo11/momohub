@@ -2,6 +2,11 @@ package dev.momohub.vault.runtime;
 
 import dev.momohub.vault.VaultOptions;
 import dev.momohub.vault.VaultTrash;
+import dev.momohub.vault.VaultKey;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.VaultBlock;
+import net.minecraft.world.level.block.entity.vault.VaultBlockEntity;
+import net.minecraft.world.level.block.entity.vault.VaultState;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.Identifier;
@@ -46,6 +51,29 @@ class VaultAutomationTest {
         for(var family:copper.children()) assertEquals(8,family.ids().size());
         assertTrue(ids.contains("minecraft:waxed_weathered_cut_copper_stairs"));
         assertTrue(ids.contains("minecraft:oxidized_copper"));
+    }
+
+    @Test void chatAllowsAutomationButManualPauseDoesNot() {
+        assertTrue(VaultAutomation.acceptsScreenType(null));
+        assertTrue(VaultAutomation.acceptsScreenType(net.minecraft.client.gui.screens.ChatScreen.class));
+        assertFalse(VaultAutomation.acceptsScreenType(net.minecraft.client.gui.screens.PauseScreen.class));
+        assertFalse(VaultAutomation.acceptsScreenType(net.minecraft.client.gui.screens.inventory.InventoryScreen.class));
+    }
+
+    @Test void newLootIsOptInAndOnlyCarrotsCanBeDiscardedFromTheSelectedSlot() {
+        var options=new VaultOptions();
+        options.autoDrop=true;
+        assertFalse(options.automationEnabled());
+        options.setTrashItems(List.of("golden_carrot","iron_block","emerald_block","flow_banner_pattern"));
+        assertTrue(options.automationEnabled());
+        for(var item:List.of(Items.GOLDEN_CARROT,Items.IRON_BLOCK,Items.EMERALD_BLOCK,Items.FLOW_BANNER_PATTERN)) {
+            var stack=new ItemStack(item);
+            assertTrue(VaultAutomation.canDrop(12,0,stack,options));
+            assertEquals(item==Items.GOLDEN_CARROT,VaultAutomation.canDrop(0,0,stack,options));
+            assertFalse(VaultAutomation.canDrop(net.minecraft.world.entity.player.Inventory.SLOT_OFFHAND,0,stack,options));
+            stack.set(DataComponents.CUSTOM_NAME,Component.literal("keep"));
+            assertFalse(VaultAutomation.canDrop(0,0,stack,options));
+        }
     }
 
     @Test void poisonSelectionStillProtectsWindBurstAndOtherArrows() {
@@ -102,6 +130,36 @@ class VaultAutomationTest {
     @Test void keyDependsOnVaultAndNotTracerItems() {
         assertSame(Items.TRIAL_KEY,VaultAutomation.requiredKey(false));
         assertSame(Items.OMINOUS_TRIAL_KEY,VaultAutomation.requiredKey(true));
+    }
+
+    private static VaultClient.Tracked vault(int x,VaultState phase) {
+        var state=Blocks.VAULT.defaultBlockState().setValue(VaultBlock.STATE,phase);
+        return new VaultClient.Tracked(new VaultBlockEntity(new BlockPos(x,64,0),state),new VaultKey("s","d",x,64,0));
+    }
+
+    @Test void automaticUseIsIndependentOfRenderingAndHappensOncePerVisit() {
+        var automation=new VaultAutomation();
+        var options=new VaultOptions();
+        options.renderTracers=false;
+        options.excludedMode=VaultOptions.ExcludedMode.HIDE;
+        var eye=new Vec3(0.5,64.5,0.5);
+        var first=vault(2,VaultState.INACTIVE);
+        var second=vault(3,VaultState.ACTIVE);
+        assertNotNull(automation.candidateHit(first,eye,4.5,options));
+        automation.attempted(first,10);
+        for(int i=0;i<80;i++) automation.updateReach(eye,4.5);
+        assertNull(automation.candidateHit(vault(2,VaultState.ACTIVE),eye,4.5,options));
+        assertNotNull(automation.candidateHit(second,eye,4.5,options));
+        automation.attempted(second,11);
+        automation.resetNearby(new BlockPos(0,64,0),2);
+        assertNotNull(automation.candidateHit(first,eye,4.5,options));
+        assertNull(automation.candidateHit(second,eye,4.5,options));
+        automation.updateReach(new Vec3(10,64.5,0.5),4.5);
+        assertNotNull(automation.candidateHit(second,eye,4.5,options));
+        assertNull(automation.candidateHit(vault(1,VaultState.UNLOCKING),eye,4.5,options));
+        assertNull(automation.candidateHit(vault(1,VaultState.EJECTING),eye,4.5,options));
+        options.kind=VaultOptions.VaultKind.OMINOUS;
+        assertNull(automation.candidateHit(first,eye,4.5,options));
     }
 
     @Test void hitTargetsVaultFaceDirectlyAndStopsAtReach() {

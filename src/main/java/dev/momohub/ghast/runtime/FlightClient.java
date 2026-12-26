@@ -70,7 +70,7 @@ public final class FlightClient {
     }
 
     private static boolean blocked(Minecraft client) {
-        return !client.isWindowActive() || ScreenCompat.current(client) != null;
+        return client.isPaused() || ScreenCompat.current(client) != null;
     }
 
     private static void track(Minecraft client, HappyGhast g) {

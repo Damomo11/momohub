@@ -250,7 +250,8 @@ public final class Hub {
     int searchWidth() { return systemInput==null?684:579; }
     public boolean pluginInput() { return page==2 && searching; }
     public boolean editingText() {
-        return editor instanceof Numeric || editor instanceof TextList || editor instanceof Text || editor instanceof Trial;
+        return editor instanceof Numeric || editor instanceof TextList || editor instanceof Text || editor instanceof Trial
+            || editor instanceof Trash;
     }
     public boolean typing() { return searching || editingText(); }
     public boolean contextOpen() { return context!=null; }
@@ -467,6 +468,7 @@ public final class Hub {
         return true;
     }
     public void search() {
+        if(editor instanceof Trash) { selectAll(); focus="configInput"; return; }
         if(formFeature!=null||detail!=null||settings.choosing()||recording()||context!=null||editor!=null) return;
         if(page==2) { plugins.focus();return; }
         page=0;
@@ -487,7 +489,7 @@ public final class Hub {
             text=text.replaceAll("[^0-9.,+-]","");
             if(text.isEmpty()) return;
         }
-        line.insert(text,pluginInput()?200:searching?24:1024);
+        line.insert(text,pluginInput()?200:searching?24:editor instanceof Trash?60:1024);
         change();
     }
     public void backspace() { erase(false,false); }

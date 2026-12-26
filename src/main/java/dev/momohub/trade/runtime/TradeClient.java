@@ -143,7 +143,8 @@ public final class TradeClient {
         if (!enabled() || prefs.active("soul") || !prefs.automation.available(TRADE)) return;
         processPendingDrop(config);
         if (session.waitForManualUse() || waitForPendingTrade(config)) return;
-        if (client.options.keyUse.isDown() || player.isUsingItem() || ScreenCompat.current(client) != null || !client.isWindowActive() || client.isPaused() || player.containerMenu!=player.inventoryMenu
+        if (client.options.keyUse.isDown() || player.isUsingItem() || ScreenCompat.current(client) != null
+            || client.isPaused() || player.containerMenu!=player.inventoryMenu
             || !player.inventoryMenu.getCarried().isEmpty() || shouldPauseForSneaking(config, player)) return;
         if (roundCooldown-- > 0 || perTargetCooldown-- > 0) return;
 

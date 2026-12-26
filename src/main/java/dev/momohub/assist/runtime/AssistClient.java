@@ -39,7 +39,7 @@ public final class AssistClient {
         var player=client.player;
         return prefs!=null && player!=null && client.level!=null && client.gameMode!=null
             && player.isAlive() && !player.isSpectator() && !prefs.active("soul")
-            && ScreenCompat.current(client)==null && client.isWindowActive() && !client.isPaused()
+            && ScreenCompat.current(client)==null && !client.isPaused()
             && player.containerMenu==player.inventoryMenu && player.inventoryMenu.getCarried().isEmpty();
     }
 

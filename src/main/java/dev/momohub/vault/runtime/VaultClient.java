@@ -55,6 +55,7 @@ public final class VaultClient {
 
     private static Preferences prefs;
     private static VaultStorage storage;
+    private static java.util.UUID account;
     private static boolean registered;
     // Fabric supplies block entities as chunks arrive, including distant loaded chunks.
     // Keep just the vaults so changing range or enabling the overlay needs no rescan.
@@ -80,13 +81,14 @@ public final class VaultClient {
         prefs = preferences;
         prefs.calculateVaultPath=VaultClient::calculatePath;
         prefs.clearVaultPath=VaultClient::clearPath;
-        storage = VaultStorage.deferred(FabricLoader.getInstance().getConfigDir().resolve("momohub-vaults.json"));
-        storage.load();
-        net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientLifecycleEvents.CLIENT_STOPPING.register(c->storage.close());
+        prefs.resetNearbyVaults=VaultClient::resetNearby;
         worldChanged(null);
         refreshTicks = REFRESH_CHECK_TICKS;
         if (registered) return;
         registered = true;
+        net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientLifecycleEvents.CLIENT_STOPPING.register(c->{
+            if(storage!=null) storage.close();
+        });
         ClientBlockEntityEvents.BLOCK_ENTITY_LOAD.register(VaultClient::track);
         ClientBlockEntityEvents.BLOCK_ENTITY_UNLOAD.register(VaultClient::untrack);
         ClientTickEvents.END_CLIENT_TICK.register(VaultClient::tick);
@@ -100,6 +102,31 @@ public final class VaultClient {
 
     private static boolean enabled() {
         return prefs != null && prefs.active("vault");
+    }
+
+    private static void selectAccount(Player player) {
+        if(player.getUUID().equals(account)) return;
+        if(storage!=null) storage.close();
+        clearPath();
+        automation.reset();
+        prefs.automation.release(dev.momohub.Automation.Task.VAULT);
+        account=player.getUUID();
+        storage=VaultStorage.forPlayer(FabricLoader.getInstance().getConfigDir(),account);
+        refreshTicks=1;
+    }
+
+    private static void resetNearby() {
+        var client=Minecraft.getInstance();
+        if(client.player==null || client.level==null || indexedWorld!=client.level) {
+            ScreenCompat.overlay(client,Component.literal("请先进入世界"),false);
+            return;
+        }
+        selectAccount(client.player);
+        var pos=client.player.blockPosition();
+        int radius=options().resetRadius;
+        int count=storage.resetNearby(server,dimension,pos.getX(),pos.getY(),pos.getZ(),radius);
+        automation.resetNearby(pos,radius);
+        ScreenCompat.overlay(client,Component.literal("已重置本号 "+radius+" 格内的 "+count+" 条本地宝库记录"),false);
     }
 
     private static void worldChanged(ClientLevel world) {
@@ -131,6 +158,7 @@ public final class VaultClient {
 
     public static void tick(Minecraft client) {
         worldChanged(client.level);
+        if(client.player!=null && client.level!=null) selectAccount(client.player);
         if(!enabled() || client.player==null) clearPath();
         if(client.level!=null && client.player!=null && --refreshTicks<=0) {
             refreshTicks=REFRESH_CHECK_TICKS;
@@ -160,6 +188,7 @@ public final class VaultClient {
                 !enabled()?"请先开启宝库追踪":"请先进入世界"),false);
             return;
         }
+        selectAccount(client.player);
         var pos=cameraEntity.position();
         VaultOptions config=options();
         int radius=Math.clamp(config.pathRangeBlocks,1,VaultOptions.MAX_PATH_RANGE_BLOCKS);
@@ -198,6 +227,8 @@ public final class VaultClient {
         BlockPos pos = hit.getBlockPos();
         if (!isVault(world.getBlockState(pos))) return InteractionResult.PASS;
         Minecraft client = Minecraft.getInstance();
+        if(player!=client.player) return InteractionResult.PASS;
+        selectAccount(player);
         VaultKey key = new VaultKey(serverKey(client), dimensionKey(world), pos.getX(), pos.getY(), pos.getZ());
         if(route.contains(key)) {
             stopSearch();
@@ -228,7 +259,7 @@ public final class VaultClient {
         int height = graphics.guiHeight();
         if (width <= 0 || height <= 0) return;
 
-        if(client.level!=indexedWorld) return;
+        if(client.level!=indexedWorld || !client.player.getUUID().equals(account)) return;
         BlockPos playerPos = client.player.blockPosition();
         long rangeBlocks = VaultOptions.clampRange(config.rangeBlocks);
         boolean renderTracer = shouldRenderTracer(client, config);

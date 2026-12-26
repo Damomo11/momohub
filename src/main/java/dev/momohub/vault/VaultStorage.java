@@ -49,11 +49,21 @@ public final class VaultStorage implements AutoCloseable {
             Thread.ofPlatform().daemon().name("MomoHub vault saves").factory()));
     }
 
-    public synchronized void load() {
+    /** Old records have no owner. Each player starts with a private snapshot, never writing the shared file. */
+    public static VaultStorage forPlayer(Path configDir,java.util.UUID playerId) {
+        Path file=configDir.resolve("momohub-vaults").resolve(playerId+".json");
+        var storage=deferred(file);
+        storage.load(Files.notExists(file)?configDir.resolve("momohub-vaults.json"):file);
+        return storage;
+    }
+
+    public void load() { load(file); }
+
+    private synchronized void load(Path source) {
         records.clear();
-        if (!Files.exists(file)) return;
+        if (!Files.exists(source)) return;
         try {
-            StorageFile saved = JSON.fromJson(Files.readString(file), StorageFile.class);
+            StorageFile saved = JSON.fromJson(Files.readString(source), StorageFile.class);
             if (saved == null || saved.records == null) return;
             boolean dropped = false;
             for (VaultRecord record : saved.records) {
@@ -61,7 +71,7 @@ public final class VaultStorage implements AutoCloseable {
                     records.put(record.key(), record);
                 } else dropped = true;
             }
-            if (dropped) changed();
+            if (dropped || !source.equals(file)) changed();
         } catch (IOException | RuntimeException ex) {
             LOG.log(Level.WARNING, "Failed to load vault records", ex);
         }
@@ -130,6 +140,16 @@ public final class VaultStorage implements AutoCloseable {
     public boolean isExcluded(VaultKey key) {
         VaultRecord record = records.get(key);
         return record != null && record.excluded();
+    }
+
+    public synchronized int resetNearby(String server,String dimension,int x,int y,int z,int radius) {
+        int range=Math.clamp(radius,1,VaultOptions.MAX_RESET_RADIUS);
+        int before=records.size();
+        records.keySet().removeIf(key->key.server().equals(server) && key.dimension().equals(dimension)
+            && VaultGeometry.inRange(key,x,y,z,range));
+        int count=before-records.size();
+        if(count>0) changed();
+        return count;
     }
 
     public int size() {
