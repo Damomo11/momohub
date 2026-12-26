@@ -1,5 +1,6 @@
 package dev.momohub.store.runtime;
 
+import dev.momohub.platform.InventoryCompat;
 import java.util.HashSet;
 import java.util.Set;
 import net.minecraft.client.Minecraft;
@@ -12,7 +13,6 @@ import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.Display;
 import net.minecraft.tags.ItemTags;
 import net.minecraft.world.entity.player.Input;
-import net.minecraft.world.phys.EntityHitResult;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.tags.BlockTags;
 import net.minecraft.world.phys.AABB;
@@ -139,7 +139,7 @@ final class CushionTravel {
         pending=target;
         wait=30;
         var interaction=client.gameMode;
-        interaction.interact(player, target, new EntityHitResult(target), InteractionHand.MAIN_HAND);
+        InventoryCompat.interact(interaction,player,target);
         return true;
     }
 }

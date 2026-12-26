@@ -1,7 +1,7 @@
 package dev.momohub.ui;
 
 import dev.momohub.*;
-import dev.momohub.update.Mirror;
+import static dev.momohub.ui.HubForms.*;
 import dev.momohub.update.Updates;
 import java.awt.*;
 import java.awt.image.BufferedImage;
@@ -17,39 +17,35 @@ import dev.momohub.ui.ConfigForm.Choice;
 public final class Hub {
     public static final int WIDTH=1060, HEIGHT=682, PAD=30;
     public static final int CANVAS_W=WIDTH+PAD*2, CANVAS_H=HEIGHT+PAD*2;
-    private static final int INK=0x193456, SUB=0x405879, MUTED=0x627996, ACCENT=0x2864AF,
+    static final int INK=0x193456, SUB=0x405879, MUTED=0x627996, ACCENT=0x2864AF,
         BASE=0xF6FAFF, ON=0x1776C5, GOLD=0xD58724;
-    private static final BuildInfo BUILD=BuildInfo.CURRENT;
-    private static final String PROJECT_URL="https://github.com/"+BUILD.repository();
     private static final String[] FILTERS={"全部","自动化","辅助","探索","收藏","已开启","隐藏"};
     private static final int HIDDEN=6, VISIBLE_ROWS=5, TRACK_TOP=221, TRACK_HEIGHT=366;
     private record Target(String id, Rectangle rect, Runnable action, Runnable secondary) {}
     private final List<Target> controls=new ArrayList<>();
     private final Preferences prefs;
     private final PluginPanel plugins;
+    private final ShortcutPanel shortcuts;
+    private final SettingsPanel settings;
     private final Updates updates;
     private final Runnable close;
-    private final java.util.function.Consumer<String> clipboard;
-    private String copiedLink="";
-    private long copiedUntil;
     private final Map<String,Runnable> panels=new HashMap<>();
     private final Map<String,ConfigForm> forms=new HashMap<>();
     private Updates.State status;
-    private boolean searching, choosing, saveError, dirty=true;
+    private boolean searching, saveError, dirty=true;
     private int page,filter;
-    private String query="",hover="",focus="",recording="",warning="";
+    private String query="",hover="",focus="";
     private Feature detail;
     private Feature formFeature;
-    private int section,formOffset,listOffset;
-    private int listIndex=-1;
+    private int section,formOffset;
     private Integer clickX;
     private Row editor;
-    private final VaultTrashPanel trashPanel=new VaultTrashPanel();
     public record ItemIcon(String id,int x,int y) {}
-    public List<ItemIcon> itemIcons() { return editor instanceof Trash?trashPanel.icons:List.of(); }
+    public List<ItemIcon> itemIcons() { return editor instanceof Trash?dialog.itemIcons():List.of(); }
     private Numeric slider;
     private String editError="",editingId="";
     private final LineEdit line=new LineEdit();
+    private final ConfigDialog dialog=new ConfigDialog(this,line);
     private int inputX,caretX,caretY;
     private boolean selecting,doubleClick,shiftClick;
     public boolean caretVisible() { return typing() && line.visible() && context==null; }
@@ -64,7 +60,7 @@ public final class Hub {
     private void change() {
         if(pluginInput()) plugins.input(line.text());
         else if(searching) query=line.text();
-        if(editor instanceof Trial) listOffset=0;
+        if(modalEditor()) dialog.changed(editor);
         editError="";
         dirty=true;
     }
@@ -114,7 +110,8 @@ public final class Hub {
     }
 
     public Hub(Preferences prefs, Updates updates, Runnable close,java.util.function.Consumer<String> clipboard) {
-        this.clipboard=clipboard;
+        settings=new SettingsPanel(this,prefs,updates,clipboard);
+        shortcuts=new ShortcutPanel(this,prefs);
         this.prefs=prefs;
         plugins=new PluginPanel(this,prefs);
         this.updates=updates;
@@ -127,46 +124,6 @@ public final class Hub {
         plugins.open(id);
         dirty=true;
     }
-    private static ConfigForm form(String id, Preferences p) {
-        return switch(id) {
-            case "carpet" -> CarpetForm.create(p.carpetOptions());
-            case "ghast" -> GhastForm.create(p.ghastOptions());
-            case "players" -> PlayerForm.create(p.players);
-            case "trident","beacon" -> new ConfigForm(List.of(
-                new Section("使用与按键",List.of(new Key("启动或停止",id)))));
-            case "trade" -> TradeForm.create(p.tradeOptions());
-            case "vault" -> VaultForm.create(p.vaultOptions(),p.calculateVaultPath,p.clearVaultPath);
-            case "soul" -> SoulForm.create(p.soulOptions());
-            case "crossbow" -> CrossbowForm.create(p.crossbowOptions());
-            case "reply" -> ReplyForm.create(p);
-            case "store" -> new ConfigForm(List.of(
-                new Section("仓库",List.of(
-                    new Toggle("Servux 同步",()->p.store.servux,v->p.store.servux=v),
-                    new Toggle("快捷潜影盒",()->p.store.quickShulker,v->p.store.quickShulker=v),
-                    new Toggle("坐垫 / 地毯移动",()->p.store.cushion,v->p.store.cushion=v),
-                    new Numeric("同步半径","格",1,128,1,true,()->p.store.radius,v->p.store.radius=v,
-                        new Action("开始同步",p.syncStore)),
-                    new Actions("右键已扫描的木桶，自动打开库存页面",List.of()))),
-                new Section("交互距离",()->List.of(
-                    new Toggle("自动读取 · "+p.storeReach.get(),()->p.store.autoReach,v->p.store.autoReach=v),
-                    new Numeric("手动距离","格",1,64,1,true,()->p.store.reach,v->{p.store.reach=v;p.store.autoReach=false;}))),
-                new Section("示例建造",()->List.of(
-                    new Numeric("试放上限","格",2,64,1,true,()->p.store.probeLimit,v->p.store.probeLimit=v),
-                    new Actions("竖直圆环 · "+p.storePlan.get(),List.of(new Action("开始建造",p.buildStore))),
-                    new Actions("站在圆心，面朝通道方向，移动或打开菜单停止",List.of()))),
-                new Section("按键",List.of(new Key("启动或停止","store")))));
-            default -> throw new IllegalArgumentException(id);
-        };
-    }
-
-    private static List<Row> general(Preferences p) {
-        return List.of(new Key("打开菜单","hub"),
-            new Toggle("按键提示",()->p.feedback,v->p.feedback=v),
-            new Numeric("界面缩放","%",75,100,1,true,()->p.scale,v->p.scale=v),
-            new Choice("功能尺寸",List.of("紧凑","标准","宽松"),()->p.size,v->p.size=v),
-            new Actions("模块排序",List.of(new Action("恢复默认",p::resetOrder))));
-    }
-
     private record ResetArea(Rectangle bounds,Runnable reset,boolean confirm,Feature module) {
         ResetArea(Rectangle bounds,Runnable reset,boolean confirm) {
             this(bounds,reset,confirm,null);
@@ -175,7 +132,7 @@ public final class Hub {
     private final List<ResetArea> resets=new ArrayList<>();
     private ResetArea context;
     private boolean confirming;
-    private int menuX,menuY,settingsTab;
+    private int menuX,menuY;
     private void moduleArea(Feature f,Rectangle bounds) {
         resets.add(new ResetArea(bounds,()->{
             prefs.resetModule(f.id());
@@ -256,7 +213,7 @@ public final class Hub {
         } else detail=feature;
     }
     public boolean needsPaint() {
-        return dirty || copyExpired() || (page==2 && plugins.changed()) || soulChanged() || damage!=null || status!=updates.state()
+        return dirty || settings.copyExpired() || (page==2 && plugins.changed()) || soulChanged() || damage!=null || status!=updates.state()
             || paintedCarpetActive!=prefs.carpetActive || !Objects.equals(paintedCarpetUnavailable,prefs.carpetUnavailable);
     }
     void pluginReset(int x,int y,int w,Runnable reset) {
@@ -297,7 +254,10 @@ public final class Hub {
     }
     public boolean typing() { return searching || editingText(); }
     public boolean contextOpen() { return context!=null; }
-    public boolean recording() { return !recording.isEmpty(); }
+    public boolean recording() { return shortcuts.recording(); }
+    void listen(String id) { searching=false; shortcuts.listen(id); }
+    public void previewKeys(String value) { shortcuts.previewKeys(value); dirty=true; }
+    public void capture(String combo) { shortcuts.capture(combo); dirty=true; }
     public boolean overInput() { return hover.equals("search") || hover.equals("configInput") || hover.startsWith("input"); }
     public boolean overControl() { return !hover.isEmpty() && !hover.equals("scrim") && !hover.equals("panel"); }
     private boolean hot(String id) { return id.equals(focus.isEmpty()?hover:focus); }
@@ -337,7 +297,7 @@ public final class Hub {
     }
     public boolean holding() { return thumbGrab>=0 || press!=null || slider!=null || plugins.holding(); }
     public boolean snowVisible() {
-        return context==null && detail==null && editor==null && !choosing && !recording() && !dragging && !saveError;
+        return context==null && detail==null && editor==null && !settings.choosing() && !recording() && !dragging && !saveError;
     }
     public boolean overGrip() {
         return press!=null || (formFeature==null && detail==null && shown.stream().anyMatch(f->f.id().equals(hover)) && gripHover);
@@ -466,7 +426,7 @@ public final class Hub {
             dirty=true;
             return true;
         }
-        if(button==1 && !modalEditor() && !choosing && !recording()) {
+        if(button==1 && !modalEditor() && !settings.choosing() && !recording()) {
             for(var area:resets) if(area.bounds.contains(x,y)) {
                 editor=null; searching=false; selecting=false; focus="";
                 context=area;
@@ -491,7 +451,7 @@ public final class Hub {
             return drag(x,y);
         }
         if(t==null) return false;
-        if(button==0 && context==null && page==0 && formFeature==null && detail==null && !recording() && !choosing) {
+        if(button==0 && context==null && page==0 && formFeature==null && detail==null && !recording() && !settings.choosing()) {
             int index=atSlot(x,y);
             if(onGrip(index,x,y) && shown.get(index).id().equals(t.id)) {
                 press=new Drag(shown.get(index),x,y,slot(index));
@@ -507,7 +467,7 @@ public final class Hub {
         return true;
     }
     public void search() {
-        if(formFeature!=null||detail!=null||choosing||recording()||context!=null||editor!=null) return;
+        if(formFeature!=null||detail!=null||settings.choosing()||recording()||context!=null||editor!=null) return;
         if(page==2) { plugins.focus();return; }
         page=0;
         if(!searching) line.reset(query,false);
@@ -540,9 +500,9 @@ public final class Hub {
     public void escape() {
         if(context!=null) context=null;
         else if(holding()) cancelDrag();
-        else if(recording()) recording="";
+        else if(recording()) shortcuts.cancel();
         else if(editor!=null) { editor=null; selecting=false; }
-        else if(choosing) choosing=false;
+        else if(settings.choosing()) settings.dismiss();
         else if(detail!=null) detail=null;
         else if(formFeature!=null) formFeature=null;
         else if(pluginInput()) searching=false;
@@ -584,7 +544,8 @@ public final class Hub {
         else tab(delta);
         dirty=true;
     }
-    private void save() { saveError=!prefs.save(); }
+    void registerReset(Rectangle bounds,Runnable reset) { resets.add(new ResetArea(bounds,reset,false)); }
+    void save() { saveError=!prefs.save(); }
     private void favorite(Feature item) {
         if(!prefs.favorites.remove(item.id())) prefs.favorites.add(item.id());
         if(filter==4&&!prefs.favorites.contains(item.id())) detail=null;
@@ -605,34 +566,6 @@ public final class Hub {
         };
     }
 
-    private String name(String id) {
-        if(Preferences.ACTIONS.containsKey(id)) return Preferences.ACTIONS.get(id);
-        if(id.startsWith("plugin.") && prefs.plugins!=null) {
-            var entry=prefs.plugins.installed().get(id.substring("plugin.".length()));
-            if(entry!=null) return entry.entry().name();
-        }
-        return Feature.ALL.stream().filter(f->f.id().equals(id)).map(Feature::name).findFirst().orElse("打开 MomoHub");
-    }
-    void listen(String id) {
-        recording=id;
-        chordPreview="";
-        searching=false;
-        warning="";
-    }
-    private String chordPreview="";
-    public void previewKeys(String value) { chordPreview=value; warning=""; dirty=true; }
-    public void capture(String combo) {
-        if(!recording()||combo==null) return;
-        dirty=true;
-        if(combo.isEmpty()) {warning="请换一个按键";return;}
-        String conflict=prefs.conflict(recording,combo);
-        if(conflict!=null) {warning=combo+" 已绑定到 "+name(conflict);return;}
-        if(combo.equals("reset")) prefs.shortcuts.remove(recording);
-        else prefs.shortcuts.put(recording,combo);
-        recording="";
-        save();
-    }
-
     private BufferedImage scene(int w,int h) {
         if(scene!=null&&scene.getWidth()==w&&scene.getHeight()==h) return scene;
         scene=new BufferedImage(w,h,BufferedImage.TYPE_INT_ARGB);
@@ -651,19 +584,24 @@ public final class Hub {
         p.g.dispose();
         return scene;
     }
-    public void paint(BufferedImage canvas) {
-        if(copyExpired()) { copiedLink=""; dirty=true; }
+    public void paint(BufferedImage canvas) { paintRegion(canvas); }
+
+    /** Physical pixels affected by this redraw, including scaling and the shadow margin. */
+    public Rectangle paintRegion(BufferedImage canvas) {
+        if(settings.copyExpired()) { settings.clearCopy(); dirty=true; }
         controls.clear();
         resets.clear();
         Updates.State next=updates.state();
         Pen p=new Pen(canvas);
         int w=canvas.getWidth(),h=canvas.getHeight();
+        Rectangle region=new Rectangle(0,0,w,h);
         if(page==2 && plugins.changed()) dirty=true;
         if(!dirty && !soulChanged() && next==status && canvas==lastFrame && damage!=null &&
             paintedCarpetActive==prefs.carpetActive && Objects.equals(paintedCarpetUnavailable,prefs.carpetUnavailable)) {
             var matrix=java.awt.geom.AffineTransform.getScaleInstance(w/(double)CANVAS_W,h/(double)CANVAS_H);
             matrix.translate(PAD,PAD);
             p.g.clip(matrix.createTransformedShape(damage));
+            region=region.intersection(p.g.getClipBounds());
         }
         lastFrame=canvas; status=next; damage=null; dirty=false;
         paintedSoulActive=prefs.active("soul");
@@ -677,7 +615,7 @@ public final class Hub {
         p.g.translate(PAD,PAD);
         header(p);
         if(formFeature!=null) configPage(p);
-        else if(page==1) settings(p);
+        else if(page==1) settings.paint(p,status);
         else if(page==2) plugins.paint(p);
         else {
             updateModuleList();
@@ -695,11 +633,12 @@ public final class Hub {
             p.center("设置保存失败",400,638,19,0xFFFFFF);
         }
         if(detail!=null) modal(p);
-        if(modalEditor()) configEditor(p);
-        if(choosing) mirrorMenu(p);
-        if(recording()) recorder(p);
+        if(modalEditor()) dialog.paint(p,editor);
+        if(settings.choosing()) settings.mirrorMenu(p);
+        if(recording()) shortcuts.paint(p);
         if(context!=null) contextMenu(p);
         p.g.dispose();
+        return region;
     }
 
     private void header(Pen p) {
@@ -726,7 +665,7 @@ public final class Hub {
         X.at(p,x,y,22,active?ON:INK);
     }
     private boolean moduleListOpen() {
-        return page==0 && formFeature==null && detail==null && !recording() && !choosing && context==null;
+        return page==0 && formFeature==null && detail==null && !recording() && !settings.choosing() && context==null;
     }
     private void updateModuleList() {
         if(filter!=previousFilter || !query.equals(previousQuery)) {
@@ -773,7 +712,7 @@ public final class Hub {
             X.at(p,722,188,16,target("clear",703,168,39,40,()->{query="";line.reset("",false);searching=true;})?ON:SUB);
         }
     }
-    private void rule(Pen p,int x,int y,int w) { p.fill(round(x,y,w,1,0),alpha(INK,30)); }
+    void rule(Pen p,int x,int y,int w) { p.fill(round(x,y,w,1,0),alpha(INK,30)); }
     void toggleSwitch(Pen p,int x,int cy,boolean on,boolean hot) {
         p.fill(round(x,cy-13,47,26,13),on?ON:hot?0x92A8C5:0xB2C3D9);
         p.fill(oval(x+(on?24:4),cy-9.5,19,19),0xFFFFFF);
@@ -840,12 +779,12 @@ public final class Hub {
         p.fill(round(330,402,140,48,12),alpha(ON,hot?44:19));
         p.center("查看全部",400,425,18,ACCENT);
     }
-    private void scrim(Pen p) {
+    void scrim(Pen p) {
         controls.clear();
         target("scrim",-PAD,-PAD,CANVAS_W,CANVAS_H,this::escape);
         p.fill(round(0,0,WIDTH,HEIGHT,24),alpha(0x060B20,175));
     }
-    private void box(Pen p,int x,int y,int w,int h) {
+    void box(Pen p,int x,int y,int w,int h) {
         p.fill(round(x,y,w,h,19),0xF1F7FF);
         p.line(round(x,y,w,h,19),alpha(INK,55),1.3);
         target("panel",x,y,w,h,()->{});
@@ -863,7 +802,7 @@ public final class Hub {
         toggleSwitch(p,702,320,on,target("detailToggle",612,295,151,50,()->toggle(detail)));
         p.label("快捷键",305,391,18,SUB);
         shortcut(p,detail.id(),505,391,197);
-        resetButton(p,detail.id(),728,391);
+        shortcuts.resetButton(p,detail.id(),728,391);
         rule(p,305,432,450);
         boolean fav=prefs.favorites.contains(detail.id());
         boolean hot=target("pin",427,449,206,63,()->favorite(detail));
@@ -929,7 +868,7 @@ public final class Hub {
         if(formOffset+5<rows.size()) configButton(p,"formNext",642,559,94,"下一页",()->formOffset+=5);
     }
 
-    private void configRow(Pen p,Row row,int i,int y) {
+    void configRow(Pen p,Row row,int i,int y) {
         p.fill(round(56,y-24,681,48,13),alpha(0xFFFFFF,174));
         if(row instanceof Pair pair) {
             int split=pair.right() instanceof Actions?365:521;
@@ -953,7 +892,7 @@ public final class Hub {
             }));
         } else if(row instanceof Key key) {
             shortcut(p,key.binding(),501,y,151);
-            resetButton(p,key.binding(),698,y);
+            shortcuts.resetButton(p,key.binding(),698,y);
         } else if(row instanceof Numeric n) {
             if(n.slider()) {
                 int x=n.sliderX();
@@ -1056,62 +995,12 @@ public final class Hub {
 
     private void edit(Row row) {
         editor=row;
-        if(row instanceof Trash) trashPanel.reset();
-        line.reset(row instanceof Trial trial?trial.sample().get():"",row instanceof Trial);
-        editError="";
-        listIndex=-1;
-        listOffset=row instanceof Choice choice?Math.clamp(choice.get().getAsInt()-2,0,Math.max(0,choice.labels().size()-5)):0;
+        dialog.open(row);
         wheel=0;
     }
+    void dismissEditor() { editor=null; }
 
-    private void configEditor(Pen p) {
-        scrim(p);
-        if(editor instanceof Trash trash) {
-            int height=trashPanel.height();
-            box(p,228,83,604,height);
-            trashPanel.paint(this,p,trash,this::save,()->editor=null);
-            return;
-        }
-        box(p,266,151,528,380);
-        p.title(editor.label(),299,195,25,INK);
-        boolean hot=target("editClose",729,170,46,46,()->editor=null);
-        X.at(p,752,193,22,hot?ON:INK);
-        rule(p,299,226,453);
-        if(editor instanceof TextList list) listEditor(p,list);
-        else if(editor instanceof Trial trial) {
-            p.label("仅预览，不会发送",422,196,16,SUB);
-            editInput(p,301,246,450,"输入测试内容");
-            String draft=line.text();
-            List<String> lines=draft.isEmpty()?List.of():trial.preview().apply(draft);
-            if(!draft.isEmpty()) p.label(lines.isEmpty()?"无匹配回复":"回复内容",306,313,16,SUB);
-            for(int i=listOffset;i<Math.min(lines.size(),listOffset+4);i++)
-                p.label(p.fit(lines.get(i),437,18,false),306,347+35*(i-listOffset),18,INK);
-            listPaging(p,lines.size(),4);
-        } else if(editor instanceof Choice choice) {
-            optionRows(p,choice.labels(),Set.of(choice.get().getAsInt()),index->{
-                choice.set().accept(index);
-                editor=null;
-                save();
-            });
-        } else if(editor instanceof MultiChoice choice) {
-            p.label("已选 "+choice.get().get().size()+"/"+choice.labels().size(),303,490,17,SUB);
-            configButton(p,"all",524,471,99,"全选",()->{
-                Set<Integer> all=new LinkedHashSet<>();
-                for(int i=0;i<choice.labels().size();i++) all.add(i);
-                choice.set().accept(all);
-                save();
-            });
-            configButton(p,"none",634,471,117,"取消全选",()->{choice.set().accept(Set.of());save();});
-            optionRows(p,choice.labels(),choice.get().get(),index->{
-                var selected=new LinkedHashSet<>(choice.get().get());
-                if(!selected.remove(index)) selected.add(index);
-                choice.set().accept(Set.copyOf(selected));
-                save();
-            });
-        }
-    }
-
-    private void editInput(Pen p,int x,int y,int w,String placeholder) {
+    void editInput(Pen p,int x,int y,int w,String placeholder) {
         target("configInput",x,y,w,38,()->{
             if(clickX!=null) point(clickX,shiftClick);
             if(doubleClick) line.selectAll();
@@ -1132,25 +1021,16 @@ public final class Hub {
             setFirstRow(firstRow-step);
             return true;
         }
-        if(context!=null || holding() || choosing || recording()) return true;
+        if(context!=null || holding() || settings.choosing() || recording()) return true;
         if(page==2) {
             if(inline()) { commitEditor();dirty=true;if(inline()) return true; }
             plugins.scroll(x,y,amount);dirty=true;return true;
         }
-        if(editor instanceof Trash) {
+        if(editor instanceof Trash || editor instanceof MultiChoice || editor instanceof Choice) {
             wheel+=amount;
             int step=(int)wheel;
             wheel-=step;
-            trashPanel.scroll(-step);
-            dirty=true;
-            return true;
-        }
-        if(editor instanceof MultiChoice || editor instanceof Choice) {
-            int size=editor instanceof MultiChoice c?c.labels().size():((Choice)editor).labels().size();
-            wheel+=amount;
-            int step=(int)wheel;
-            wheel-=step;
-            listOffset=Math.clamp(listOffset-step,0,Math.max(0,size-5));
+            dialog.scroll(editor,step);
             dirty=true;
             return true;
         }
@@ -1160,7 +1040,7 @@ public final class Hub {
         if(formFeature!=null) {
             rows=forms.get(formFeature.id()).sections().get(section).rows();
             start=312; gap=55;
-        } else if(page==1 && settingsTab==0) {
+        } else if(page==1 && settings.generalTab()) {
             rows=general(prefs);
             start=272; gap=68;
         } else return false;
@@ -1182,60 +1062,6 @@ public final class Hub {
         return true;
     }
 
-    private void optionRows(Pen p,List<String> labels,Set<Integer> selected,java.util.function.IntConsumer choose) {
-        int limit=Math.min(labels.size(),listOffset+5);
-        for(int i=listOffset;i<limit;i++) {
-            int index=i,y=241+(i-listOffset)*43;
-            boolean hot=target("option"+i,300,y,451,38,()->choose.accept(index));
-            boolean on=selected.contains(i);
-            p.fill(round(300,y,451,38,10),alpha(ON,on?43:hot?26:12));
-            p.label(p.fit(labels.get(i),390,18,false),316,y+19,18,on?ON:INK);
-            if(on) CHECK.at(p,727,y+19,19,ON);
-        }
-        if(labels.size()>5) {
-            int thumb=210*5/labels.size();
-            int y=241+(210-thumb)*listOffset/(labels.size()-5);
-            p.fill(round(761,241,5,210,3),alpha(INK,20));
-            p.fill(round(761,y,5,thumb,3),alpha(ON,151));
-        }
-    }
-
-    private void listEditor(Pen p,TextList list) {
-        List<String> items=list.get().get();
-        int limit=Math.min(items.size(),listOffset+4);
-        for(int i=listOffset;i<limit;i++) {
-            int index=i,y=239+(i-listOffset)*44;
-            String value=items.get(i);
-            configButton(p,"item"+i,299,y,326,value,()->{listIndex=index;line.reset(value,false);editError="";});
-            if(i>0) configButton(p,"up"+i,631,y,50,"↑",()->{
-                var changed=new ArrayList<>(list.get().get());
-                Collections.swap(changed,index,index-1);
-                list.set().accept(List.copyOf(changed));
-                listIndex=-1;
-                line.reset("",false);
-                save();
-            });
-            configButton(p,"delete"+i,688,y,63,"删除",()->{
-                var changed=new ArrayList<>(list.get().get());
-                changed.remove(index);
-                list.set().accept(List.copyOf(changed));
-                if(listOffset>=changed.size()) listOffset=Math.max(0,listOffset-4);
-                listIndex=-1;
-                line.reset("",false);
-                save();
-            });
-        }
-        editInput(p,299,420,342,"新增条目");
-        if(!editError.isEmpty()) p.label(editError,526,490,15,0xAB334F);
-        configButton(p,"editSave",650,420,101,listIndex<0?"添加":"保存",this::commitEditor);
-        listPaging(p,items.size(),4);
-    }
-
-    private void listPaging(Pen p,int size,int count) {
-        if(listOffset>0) configButton(p,"previous",299,475,95,"上一页",()->listOffset-=count);
-        if(listOffset+count<size) configButton(p,"next",405,475,95,"下一页",()->listOffset+=count);
-    }
-
     private void commitEditor() {
         String draft=line.text();
         if(editor instanceof Numeric number) {
@@ -1245,16 +1071,7 @@ public final class Hub {
             editor=null;
             if(page!=2) save();
         } else if(editor instanceof TextList list && !draft.isBlank()) {
-            String error=list.validate().apply(draft.strip());
-            if(error!=null) { editError=error; return; }
-            var changed=new ArrayList<>(list.get().get());
-            if(listIndex<0) changed.add(draft.strip());
-            else changed.set(listIndex,draft.strip());
-            list.set().accept(List.copyOf(changed));
-            listOffset=Math.min(((listIndex<0?changed.size()-1:listIndex)/4)*4,Math.max(0,(list.get().get().size()-1)/4*4));
-            listIndex=-1;
-            line.reset("",false);
-            save();
+            dialog.commit(list);
         } else if(editor instanceof Text text) {
             if(draft.isBlank()) { editor=null; return; }
             String value=draft.strip();
@@ -1263,98 +1080,6 @@ public final class Hub {
             text.set().accept(value);
             editor=null;
             save();
-        }
-    }
-    private void recorder(Pen p) {
-        scrim(p);
-        box(p,258,210,544,262);
-        p.center(name(recording),530,256,23,INK);
-        p.fill(round(302,294,456,71,12),alpha(ACCENT,23));
-        p.center(warning.isEmpty()?(chordPreview.isEmpty()?"按下按键，松开确认":chordPreview):warning,530,329,warning.isEmpty()?21:16,ACCENT);
-
-        boolean reset=target("resetKey",348,391,160,46,()->capture("reset"));
-        p.center("清除绑定",428,414,18,reset?ACCENT:INK);
-        boolean cancel=target("cancel",552,391,160,46,this::escape);
-        p.center("取消",632,414,18,cancel?ACCENT:INK);
-    }
-    private void resetButton(Pen p,String id,int x,int y) {
-        boolean active=target("reset"+id,x-24,y-20,48,40,()->{prefs.shortcuts.remove(id);save();});
-        p.text("重置",x,y,17,active?ACCENT:prefs.shortcuts.containsKey(id)?INK:MUTED,false,true);
-    }
-    private boolean copyExpired() {
-        return !copiedLink.isEmpty() && System.nanoTime()>=copiedUntil;
-    }
-    private void linkButton(Pen p,String label,String url,int x) {
-        boolean hot=target(label,x,169,132,42,()->{
-            clipboard.accept(url);
-            copiedLink=label;
-            copiedUntil=System.nanoTime()+1_600_000_000L;
-        });
-        boolean copied=copiedLink.equals(label);
-        p.fill(round(x,169,132,42,13),alpha(ON,hot?36:18));
-        (copied?CHECK:COPY).at(p,x+25,190,18,ACCENT);
-        p.center(copied?"已复制":label,x+79,190,18,hot||copied?ACCENT:INK);
-    }
-    private void settings(Pen p) {
-        for(int i=0;i<2;i++) {
-            int tab=i,x=55+120*i;
-            boolean hot=target("settings"+i,x,169,111,42,()->settingsTab=tab);
-            if(settingsTab==i||hot) p.fill(round(x,169,111,42,13),settingsTab==i?col(ACCENT):alpha(ON,19));
-            p.text(i==0?"常规":"版本更新",x+55,190,18,settingsTab==i?0xFFFFFF:SUB,settingsTab==i,true);
-        }
-        if(status.phase()==AVAILABLE || status.phase()==STAGED) p.fill(oval(270,172,8,8),GOLD);
-        linkButton(p,"GitHub",PROJECT_URL,461);
-        linkButton(p,"报告 BUG",PROJECT_URL+"/issues/new",605);
-        rule(p,56,228,680);
-        if(settingsTab==1) { updatePage(p); return; }
-        var rows=general(prefs);
-        for(int i=0;i<rows.size();i++) configRow(p,rows.get(i),i,272+i*68);
-    }
-    private void updatePage(Pen p) {
-        Art.pie(p,75,260,80);
-        p.title("MomoHub  v"+BUILD.version(),175,283,25,INK);
-        p.label(p.fit(status.message(),345,18,false),177,324,18,status.phase()==FAILED?0xAB334F:status.phase()==STAGED?ON:SUB);
-        boolean busy=status.locked();
-        boolean active=!busy&&target("update",530,270,180,60,()->updates.start(Mirror.of(prefs.mirror),false));
-        p.fill(round(530,270,180,60,13),busy?MUTED:active?ON:ACCENT);
-        (status.phase()==STAGED?CHECK:status.phase()==AVAILABLE?CLOUD:RELOAD).at(p,565,300,21,BASE);
-        p.center(status.action(),637,299,19,BASE);
-        if(status.phase()==DOWNLOADING) p.fill(round(530,345,1.8*status.progress(),5,3),ON);
-        rule(p,73,367,646);
-        boolean auto=target("automatic",65,376,664,84,()->{
-            prefs.automatic=!prefs.automatic;
-            save();
-            updates.automatic(prefs.automatic,Mirror.of(prefs.mirror));
-        });
-        resets.add(new ResetArea(new Rectangle(65,376,664,84),()->{
-            if(!prefs.automatic) {
-                prefs.automatic=true;
-                updates.automatic(true,Mirror.of(prefs.mirror));
-            }
-        },false));
-        resets.add(new ResetArea(new Rectangle(65,474,664,96),()->prefs.mirror=0,false));
-        RELOAD.at(p,104,418,26,ACCENT);
-        p.title("自动更新",145,417,20,INK);
-        toggleSwitch(p,661,418,prefs.automatic,auto);
-        rule(p,73,466,646);
-        GLOBE.at(p,104,521,26,ACCENT);
-        p.title("下载线路",145,520,20,INK);
-        boolean pick=target("mirrors",468,494,243,54,()->choosing=true);
-        p.fill(round(468,494,243,54,11),pick?alpha(ON,22):alpha(0xFFFFFF,206));
-        p.label(Mirror.of(prefs.mirror).label,491,520,18,INK);
-        DOWN.at(p,684,521,19,SUB);
-    }
-    private void mirrorMenu(Pen p) {
-        scrim(p);
-        int top=195, rowHeight=45;
-        box(p,458,top-10,263,Mirror.values().length*rowHeight+20);
-        for(Mirror m:Mirror.values()) {
-            int y=top+rowHeight*m.ordinal();
-            boolean selected=Mirror.of(prefs.mirror)==m;
-            boolean hot=target("mirror"+m.ordinal(),468,y,243,rowHeight,()->{prefs.mirror=m.ordinal();save();choosing=false;});
-            if(hot) p.fill(round(468,y,243,rowHeight,10),alpha(ON,25));
-            p.label(m.label,489,y+22,18,selected?ACCENT:INK);
-            if(selected) CHECK.at(p,684,y+22,20,ACCENT);
         }
     }
 }

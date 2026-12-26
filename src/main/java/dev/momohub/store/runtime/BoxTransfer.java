@@ -1,9 +1,9 @@
 package dev.momohub.store.runtime;
 
+import dev.momohub.platform.InventoryCompat;
 import java.util.*;
 import net.minecraft.client.Minecraft;
 import net.minecraft.world.inventory.AbstractContainerMenu;
-import net.minecraft.world.inventory.ContainerInput;
 import net.minecraft.world.item.ItemStack;
 
 /** A single loan from one barrel. Only the originally reserved backpack slot may be returned. */
@@ -22,7 +22,7 @@ final class BoxTransfer {
         item=key; playerSlot=slot; barrelSlot=source; box=stack.copy(); initial=have; limit=amount;
     }
     private static void click(Minecraft client,AbstractContainerMenu menu,int slot,int button) {
-        client.gameMode.handleContainerInput(menu.containerId,slot,button,ContainerInput.PICKUP,client.player);
+        InventoryCompat.pickup(client.gameMode,menu.containerId,slot,button,client.player);
     }
     static BoxTransfer take(Minecraft client,AbstractContainerMenu menu,Stock item,int wanted) {
         var inv=client.player.getInventory();

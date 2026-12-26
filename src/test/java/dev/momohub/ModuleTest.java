@@ -109,6 +109,24 @@ class ModuleTest {
         assertTrue(sent.isEmpty());
     }
 
+    @Test void repliesFitMinecraftUtf16LimitWithoutSplittingEmoji() {
+        var r=rule(RuleMatchMode.MESSAGE,"(.*)","$1");
+        assertEquals(List.of("😀".repeat(128)),ReplyQueue.expand(r,"😀".repeat(129)));
+        assertEquals(List.of("中".repeat(255)),ReplyQueue.expand(r,"中".repeat(255)+"😀"));
+        assertEquals(List.of("x".repeat(254)+"😀"),ReplyQueue.expand(r,"x".repeat(254)+"😀!"));
+    }
+
+    @Test void largeReplyBatchesCannotOverflowQueue() {
+        var options=new ReplyOptions();
+        options.rules=List.of(rule(RuleMatchMode.MESSAGE,"go",java.util.Collections.nCopies(150,"ok").toArray(String[]::new)));
+        var queue=new ReplyQueue();
+        var session=new Object();
+        var sent=new ArrayList<String>();
+        queue.accept(session,options,List.of(),"go",0);
+        for(int i=0;i<151;i++) queue.tick(session,options,500+i*350,sent::add);
+        assertEquals(128,sent.size());
+    }
+
     @Test void invalidTemplatesAndCapturedCommandsAreSkipped() {
         var r=rule(RuleMatchMode.MESSAGE,"(.*)","$1");
         assertTrue(ReplyQueue.expand(r,"/unexpected").isEmpty());

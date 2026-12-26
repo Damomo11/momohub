@@ -81,7 +81,7 @@ final class VaultTrashPanel {
             if(partial) p.fill(round(735,y+17,12,2,1),0xFFFFFF);
         }
         int footer=83+height()-35;
-        p.label("整组丢弃，包含已有物品和附魔装备。",259,footer,16,0x934622);
+        p.label("整组丢弃，钻石装备有三种及以上附魔时保留。",259,footer,16,0x934622);
         if(rows.size()>LIMIT) {
             int track=GAP*LIMIT-4,thumb=Math.max(22,track*LIMIT/rows.size());
             int y=TOP+(track-thumb)*offset/(rows.size()-LIMIT);

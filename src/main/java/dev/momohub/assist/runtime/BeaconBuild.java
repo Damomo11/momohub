@@ -1,5 +1,6 @@
 package dev.momohub.assist.runtime;
 
+import dev.momohub.platform.InventoryCompat;
 import dev.momohub.assist.BeaconPlan;
 import dev.momohub.assist.BeaconPlan.Cell;
 import dev.momohub.assist.BeaconPlan.Material;
@@ -10,7 +11,6 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.tags.BlockTags;
 import net.minecraft.world.InteractionHand;
-import net.minecraft.world.inventory.ContainerInput;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
@@ -186,6 +186,6 @@ final class BeaconBuild {
     }
 
     private void swap(Minecraft client) {
-        client.gameMode.handleContainerInput(owner.inventoryMenu.containerId,slot,selected,ContainerInput.SWAP,owner);
+        InventoryCompat.swap(client.gameMode,owner.inventoryMenu.containerId,slot,selected,owner);
     }
 }

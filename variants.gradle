@@ -27,10 +27,18 @@ subprojects { variant ->
     def sources=tasks.register('platformSources',Sync) {
         inputs.file(rootProject.file('variants.gradle'))
         into layout.buildDirectory.dir('generated/platform')
+        // API differences live in compilable Java files. Each variant overrides only
+        // the adapters that differ from 26.1, keeping gameplay code identical.
+        def adapters=rootProject.file(legacyBuild?'src/platform/legacy':'src/platform/modern')
+        from(adapters) {
+            filteringCharset='UTF-8'
+            filter { String s -> s.replace('dev.momohub.platform', "dev.momohub.${suffix}.platform") }
+        }
         from(rootProject.file('src/main/java')) {
+            exclude { file -> !file.directory && new File(adapters,file.path).isFile() }
             include '**/IslandScreen.java','**/MomoHub.java','**/GhastServer.java','**/ModMenuBridge.java','**/HubScreen.java','**/Keys.java'
             include '**/crossbow/runtime/*.java','**/reply/runtime/*.java'
-            include '**/store/runtime/*.java'
+            include '**/store/runtime/*.java','**/platform/*.java'
             include '**/players/runtime/*.java'
             include '**/assist/runtime/*.java'
             if(legacyBuild) include '**/network/ServuxNbt.java'
@@ -38,20 +46,11 @@ subprojects { variant ->
             filteringCharset='UTF-8'
             filter { String s ->
                 s=s.replace('package dev.momohub;', "package dev.momohub.${suffix}; import dev.momohub.*;")
-                   .replace('dev.momohub.crossbow.runtime', "dev.momohub.$suffix"+'.crossbow.runtime')
-                   .replace('dev.momohub.reply.runtime', "dev.momohub.$suffix"+'.reply.runtime')
-                   .replace('dev.momohub.store.runtime', "dev.momohub.$suffix"+'.store.runtime')
-                   .replace('dev.momohub.players.runtime', "dev.momohub.$suffix"+'.players.runtime')
-                   .replace('dev.momohub.assist.runtime', "dev.momohub.$suffix"+'.assist.runtime')
-                   .replace('dev.momohub.shulker.', "dev.momohub.${suffix}.shulker.")
-                   .replace('package dev.momohub.shulker;', "package dev.momohub.${suffix}.shulker;")
-                   .replace('dev.momohub.ghast.runtime.', "dev.momohub.${suffix}.ghast.runtime.")
-                   .replace('package dev.momohub.ghast.runtime;', "package dev.momohub.${suffix}.ghast.runtime;")
-                   .replace('dev.momohub.trade.runtime.', "dev.momohub.${suffix}.trade.runtime.")
-                   .replace('package dev.momohub.trade.runtime;', "package dev.momohub.${suffix}.trade.runtime;")
-                   .replace('dev.momohub.vault.runtime.', "dev.momohub.${suffix}.vault.runtime.")
-                   .replace('package dev.momohub.vault.runtime;', "package dev.momohub.${suffix}.vault.runtime;")
-                   .replace('dev.momohub.mixin.', "dev.momohub.mixin.${suffix}.")
+                for (pkg in ['crossbow.runtime','reply.runtime','platform','store.runtime','players.runtime',
+                             'assist.runtime','shulker','ghast.runtime','trade.runtime','vault.runtime']) {
+                    s=s.replace("dev.momohub.$pkg", "dev.momohub.$suffix.$pkg")
+                }
+                s=s.replace('dev.momohub.mixin.', "dev.momohub.mixin.${suffix}.")
                    .replace('package dev.momohub.mixin;', "package dev.momohub.mixin.${suffix};")
                    .replace('import dev.momohub.MomoHub;', "import dev.momohub.${suffix}.MomoHub;")
                    .replace('package dev.momohub.ui;', "package dev.momohub.${suffix}.ui; import dev.momohub.ui.*;")
@@ -75,32 +74,18 @@ subprojects { variant ->
                            'net.minecraft.client.renderer.state.CameraRenderState')
                     // @At(remap=false) contains an explicit third-party method descriptor.
                     s=s.replace('Lnet/minecraft/world/item/ItemStack;', 'Lnet/minecraft/class_1799;')
-                    // 自动交易 runtime: legacy interaction and container APIs, client messages.
-                    s=s.replace('interaction.interact(player, target, new EntityHitResult(target), InteractionHand.MAIN_HAND);',
-                            'interaction.interact(player, target, InteractionHand.MAIN_HAND);')
-                       .replace('gameMode.handleContainerInput(', 'gameMode.handleInventoryMouseClick(')
-                        .replace('net.minecraft.world.inventory.ContainerInput', 'net.minecraft.world.inventory.ClickType')
-                       .replace('ContainerInput.', 'ClickType.')
-                       .replace('player.sendSystemMessage(message);', 'player.displayClientMessage(message, false);')
-                    s=s.replace('GuiGraphicsExtractor','GuiGraphics').replace('extractRenderState','render')
+                    s=s.replace('player.sendSystemMessage(message);', 'player.displayClientMessage(message, false);')
+                    s=s.replace('GuiGraphicsExtractor','GuiGraphics').replace('void extractRenderState(', 'void render(')
                        .replace('extractBackground','renderBackground').replace('extractPanorama','renderPanorama')
                        .replace('extractBlurredBackground','renderBlurredBackground')
                        .replace('g.blit(texture.getTextureView(),sampler,','g.blit(ID,')
                        .replace('g.blit(snow.getTextureView(),sampler,','g.blit(SNOW_ID,')
                        .replace('new DynamicTexture(label,w,h,true);',
                            'new DynamicTexture(label,w,h,true) { { sampler=RenderSystem.getSamplerCache().getClampToEdge(FilterMode.LINEAR); } };')
-                    // Entity renderers still use extractRenderState (the blanket rename above is for Screen).
-                    s=s.replace('"render(Lnet/minecraft/world/entity/animal/happyghast/HappyGhast;',
-                        '"extractRenderState(Lnet/minecraft/world/entity/animal/happyghast/HappyGhast;')
-                       .replace('"render(Lnet/minecraft/world/entity/Avatar;', '"extractRenderState(Lnet/minecraft/world/entity/Avatar;')
                     if(s.contains('var sampler=')) return null
                 } else {
                     s=s.replace('@Mixin(Minecraft.class) // screen owner','@Mixin(net.minecraft.client.gui.Gui.class)')
-                    s=s.replace('client.screen','client.gui.screen()').replace('api.client.gui.screen().v1','api.client.screen.v1').replace('client.setScreen(','client.gui.setScreen(')
-                       .replace('minecraft.setScreen(','minecraft.gui.setScreen(').replace('client.gui.setOverlayMessage','client.gui.hud.setOverlayMessage')
-                    if(suffix=='v262' || suffix=='v263') s=s.replace('renderer.getMainCamera()','renderer.mainCamera()')
-                        .replace('client.options.hideGui','client.gui.hud.isHidden()')
-                        .replace('"renderArmWithItem"', '"submitArmWithItem"')
+                    s=s.replace('"renderArmWithItem"', '"submitArmWithItem"')
                 }
                 if(suffix=='v263') s=s.replace('com.mojang.blaze3d.textures.FilterMode','com.mojang.renderpearl.api.textures.FilterMode')
                     .replace('ItemInHandRenderer', 'FirstPersonHandsAndItemsRenderer')

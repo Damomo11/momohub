@@ -12,6 +12,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 abstract class RefillScreenMixin {
 	@Inject(method = "setScreen", at = @At("HEAD"), cancellable = true)
 	private void crossbowPlus$hideAxShulkersScreen(Screen newScreen, CallbackInfo callbackInfo) {
+        dev.momohub.trade.runtime.TradeClient.opening(newScreen);
 		if (dev.momohub.store.runtime.StoreClient.hide(newScreen)
             || dev.momohub.vault.runtime.VaultRefill.hide(Minecraft.getInstance(),newScreen)
             || AxShulkersArrowRefill.shouldSuppressScreen(Minecraft.getInstance(), newScreen)) {

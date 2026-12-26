@@ -1,5 +1,6 @@
 package dev.momohub.ui;
 
+import dev.momohub.platform.ScreenCompat;
 import com.mojang.blaze3d.platform.cursor.CursorTypes;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.textures.FilterMode;
@@ -17,7 +18,8 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 import org.lwjgl.system.MemoryUtil;
 import java.awt.image.BufferedImage;
-import java.awt.image.DataBufferInt;
+import java.awt.Rectangle;
+import dev.momohub.platform.TextureCompat;
 import java.nio.IntBuffer;
 import static com.mojang.blaze3d.platform.InputConstants.*;
 
@@ -48,7 +50,7 @@ public final class HubScreen extends Screen {
     public void openPlugin(String id) { hub.openPlugin(id); }
 
     public void bind(String id,java.util.function.Function<Screen,Screen> factory) {
-        hub.bind(id,()->minecraft.setScreen(factory.apply(this)));
+        hub.bind(id,()->ScreenCompat.set(minecraft,factory.apply(this)));
     }
 
     public void bindForm(String id,ConfigForm form) {
@@ -102,8 +104,7 @@ public final class HubScreen extends Screen {
             minecraft.getTextureManager().register(ID,texture);
         }
         if(resize || hub.needsPaint()) {
-            hub.paint(canvas);
-            upload(canvas,texture);
+            upload(canvas,texture,hub.paintRegion(canvas));
         }
         g.pose().pushMatrix();
         g.pose().translate(left,top).scale(scale);
@@ -155,13 +156,16 @@ public final class HubScreen extends Screen {
     }
 
     public static void upload(BufferedImage image,DynamicTexture target) {
-        int[] argb=((DataBufferInt)image.getRaster().getDataBuffer()).getData();
-        IntBuffer pixels=MemoryUtil.memIntBuffer(target.getPixels().getPointer(),argb.length);
-        for(int i=0;i<argb.length;i++) {
-            int c=argb[i];
-            pixels.put(i,(c&0xFF00FF00)|((c&255)<<16)|((c>>>16)&255));
-        }
-        target.upload();
+        upload(image,target,new Rectangle(0,0,image.getWidth(),image.getHeight()));
+    }
+
+    public static void upload(BufferedImage image,DynamicTexture target,Rectangle region) {
+        if(region.isEmpty()) return;
+        int w=image.getWidth(),h=image.getHeight();
+        IntBuffer pixels=MemoryUtil.memIntBuffer(target.getPixels().getPointer(),w*h);
+        PanelPixels.convert(image,pixels,region);
+        if(region.width==w && region.height==h) target.upload();
+        else TextureCompat.upload(target,PanelPixels.pack(pixels,w,region),region);
     }
 
     private static int button(MouseButtonEvent event) {
@@ -316,7 +320,7 @@ public final class HubScreen extends Screen {
     }
 
     @Override public boolean isPauseScreen() { return parent!=null; }
-    @Override public void onClose() { minecraft.setScreen(parent); }
+    @Override public void onClose() { ScreenCompat.set(minecraft,parent); }
     @Override public void removed() {
         if(imeFocused) minecraft.onTextInputFocusChange(this,false); // modern-ime
         imeFocused=false;

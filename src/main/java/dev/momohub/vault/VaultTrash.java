@@ -5,8 +5,11 @@ import java.util.Collection;
 import java.util.LinkedHashSet;
 import java.util.List;
 
-/** A selection stores individual item ids, so adding a new variant never opts a player into dropping it. */
+/** Individual item ids and explicit potion-arrow selections. */
 public final class VaultTrash {
+    public static final String POISON_ARROWS="minecraft:tipped_arrow";
+    public static final String OTHER_TIPPED_ARROWS="momohub:other_tipped_arrows";
+
     private VaultTrash() {}
 
     public record Node(String label,String icon,List<Node> children,List<String> ids) {
@@ -34,7 +37,10 @@ public final class VaultTrash {
         group("宝库类","vault",
             item("wind_charge","风弹"),item("emerald","绿宝石"),item("iron_ingot","铁锭"),
             item("honey_bottle","蜂蜜瓶"),item("ominous_bottle","不祥之瓶"),
-            item("tipped_arrow","剧毒之箭"),item("enchanted_book","附魔书（保留风爆）"),
+            group("药水箭","tipped_arrow",
+                item("tipped_arrow","剧毒之箭"),
+                new Node("其他药水箭（含增益）","minecraft:tipped_arrow",List.of(),List.of(OTHER_TIPPED_ARROWS))),
+            item("enchanted_book","附魔书（保留风爆）"),
             item("golden_apple","金苹果"),item("enchanted_golden_apple","附魔金苹果"),
             group("盔甲纹饰","bolt_armor_trim_smithing_template",
                 item("bolt_armor_trim_smithing_template","镶铆盔甲纹饰"),
@@ -47,7 +53,8 @@ public final class VaultTrash {
             item("rotten_flesh","腐肉"),item("spider_eye","蜘蛛眼"),item("bone","骨头"),
             item("arrow","箭矢"),item("gunpowder","火药"),item("bow","弓"),item("crossbow","弩"),
             item("shield","盾牌"),item("iron_chestplate","铁胸甲"),item("iron_axe","铁斧"),
-            item("diamond_chestplate","钻石胸甲"),item("diamond_axe","钻石斧")),
+            item("diamond_chestplate","钻石胸甲（保留三种及以上附魔）"),
+            item("diamond_axe","钻石斧（保留三种及以上附魔）")),
         group("方块类","tuff_bricks",
             group("凝灰岩系","tuff",
                 item("tuff","凝灰岩"),item("tuff_slab","凝灰岩台阶"),item("tuff_stairs","凝灰岩楼梯"),item("tuff_wall","凝灰岩墙"),

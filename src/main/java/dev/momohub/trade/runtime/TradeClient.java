@@ -1,14 +1,20 @@
 package dev.momohub.trade.runtime;
 
+import dev.momohub.platform.ScreenCompat;
+import dev.momohub.platform.InventoryCompat;
 import dev.momohub.Preferences;
 import dev.momohub.trade.TradeOptions;
 import dev.momohub.trade.VillagerProfessionCatalog;
+import dev.momohub.trade.TradeSession;
+import static dev.momohub.Automation.Task.TRADE;
+import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
+import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.gui.screens.inventory.MerchantScreen;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
@@ -20,7 +26,6 @@ import net.minecraft.core.Holder;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
-import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.animal.fish.AbstractFish;
 import net.minecraft.world.entity.npc.villager.Villager;
@@ -29,7 +34,6 @@ import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.phys.AABB;
-import net.minecraft.world.phys.EntityHitResult;
 import net.minecraft.world.phys.Vec3;
 
 /** Client-side villager auto trading, ported from autotrade-plus. Driven by the MomoHub switch. */
@@ -43,12 +47,10 @@ public final class TradeClient {
     private static int currentIndex;
     private static int roundStartTick = -1;
     private static int totalGameTick;
-    private static int pendingDropTicks;
+    private static final TradeSession session=new TradeSession();
     private static int pendingTradeTicks;
     private static int lastCompletedIndex = -1;
     private static TradeContext pendingTrade = TradeContext.empty();
-    private static final Map<UUID, Integer> villagerOrderMap = new HashMap<>();
-    private static final List<UUID> orderedVillagers = new ArrayList<>();
     private static final ItemScrollerBridge favoriteTrader = new ItemScrollerBridge();
     private static List<Item> cachedDropItems = List.of();
     private static String cachedDropItemsString = "";
@@ -62,6 +64,10 @@ public final class TradeClient {
         if (!registered) {
             registered = true;
             ClientTickEvents.START_CLIENT_TICK.register(TradeClient::tick);
+            ClientPlayConnectionEvents.DISCONNECT.register((handler,mc)->{
+                session.attach(null,null);
+                resetRoundState();
+            });
         }
     }
 
@@ -73,22 +79,44 @@ public final class TradeClient {
         return prefs.tradeOptions();
     }
 
-    public static void onMerchantOffersUpdated() {
+    private static void syncSession(Minecraft client) {
+        var player=client.player;
+        if(session.attach(client.getConnection(),player!=null && player.isAlive()?player:null)) resetRoundState();
+    }
+
+    /** A manual use supersedes an outstanding request, even on the very same villager. */
+    public static void manualUse() {
+        if(prefs==null || !enabled()) return;
+        if(session.pending()) cancelRequest();
+        if(Minecraft.getInstance().hitResult instanceof net.minecraft.world.phys.EntityHitResult) session.manualUse();
+    }
+
+    public static void opening(Screen screen) {
+        if(!session.pending()) return;
+        session.opened(screen instanceof MerchantScreen merchant?merchant.getMenu():null);
+        if(!session.pending()) cancelRequest();
+    }
+
+    public static void onMerchantOffersUpdated(int containerId) {
         if (prefs == null) return;
         Minecraft client = Minecraft.getInstance();
-        LocalPlayer player = client.player;
-        if (player == null) return;
-        TradeOptions config = options();
+        syncSession(client);
         syncEnabledState();
-        if (!enabled() || config.fishingMode || shouldPauseForSneaking(config, player)) return;
+        LocalPlayer player = client.player;
+        if (player == null || !session.pending() || !prefs.automation.owns(TRADE)) return;
+        TradeOptions config = options();
+        if (!enabled() || player.isSpectator() || config.fishingMode || prefs.active("soul") || shouldPauseForSneaking(config, player)) {
+            cancelRequest();
+            return;
+        }
+        if (!(ScreenCompat.current(client) instanceof MerchantScreen screen) || screen.getMenu()!=player.containerMenu
+            || !session.consume(player.containerMenu,player.containerMenu.containerId,containerId)) return;
 
-        ItemScrollerBridge.Result result = favoriteTrader.tryTrade(client, config.autoCloseMerchantScreen);
-        if (!result.merchantScreen() || !result.handled()) return;
-
-        if (result.failed()) {
+        ItemScrollerBridge.Result result = favoriteTrader.tryTrade(client, screen, config.autoCloseMerchantScreen);
+        if (result==ItemScrollerBridge.Result.FAILED) {
             debug(config, player, Component.translatable("momohub.trade.debug.failed").withStyle(ChatFormatting.RED));
-        } else if (result.traded()) {
-            pendingDropTicks = 5;
+        } else if (result==ItemScrollerBridge.Result.ATTEMPTED) {
+            session.delayDrop();
             overlay(client, "momohub.trade.action.traded");
             debug(config, player, Component.translatable("momohub.trade.debug.traded").withStyle(ChatFormatting.GREEN));
         } else {
@@ -100,18 +128,23 @@ public final class TradeClient {
 
     public static void tick(Minecraft client) {
         if (prefs == null) return;
+        syncSession(client);
         totalGameTick++;
         LocalPlayer player = client.player;
         MultiPlayerGameMode interaction = client.gameMode;
         syncEnabledState();
-        if (player == null || interaction == null) return;
+        if (player == null || !player.isAlive() || player.isSpectator() || interaction == null) {
+            if(session.pending()) cancelRequest();
+            return;
+        }
 
         TradeOptions config = options();
+        if (session.pending() && (!prefs.automation.owns(TRADE) || prefs.active("soul") || config.fishingMode)) cancelRequest();
+        if (!enabled() || prefs.active("soul") || !prefs.automation.available(TRADE)) return;
         processPendingDrop(config);
-
-        if (client.screen != null) return;
-        if (waitForPendingTrade(config)) return;
-        if (!enabled() || shouldPauseForSneaking(config, player)) return;
+        if (session.waitForManualUse() || waitForPendingTrade(config)) return;
+        if (client.options.keyUse.isDown() || player.isUsingItem() || ScreenCompat.current(client) != null || !client.isWindowActive() || client.isPaused() || player.containerMenu!=player.inventoryMenu
+            || !player.inventoryMenu.getCarried().isEmpty() || shouldPauseForSneaking(config, player)) return;
         if (roundCooldown-- > 0 || perTargetCooldown-- > 0) return;
 
         if (config.fishingMode) handleFishing(config, player, interaction);
@@ -127,7 +160,7 @@ public final class TradeClient {
     }
 
     private static boolean waitForPendingTrade(TradeOptions config) {
-        if (!pendingTrade.isActive()) return false;
+        if (!session.pending()) return false;
         pendingTradeTicks++;
         if (pendingTradeTicks <= Math.max(20, config.villagerCooldownTicks + 20)) return true;
         completePendingTrade();
@@ -138,6 +171,12 @@ public final class TradeClient {
     private static void completePendingTrade() {
         lastCompletedIndex = currentIndex;
         advanceCurrentIndex();
+        cancelRequest();
+    }
+
+    private static void cancelRequest() {
+        session.cancel();
+        prefs.automation.release(TRADE);
         pendingTrade = TradeContext.empty();
         pendingTradeTicks = 0;
     }
@@ -159,31 +198,32 @@ public final class TradeClient {
 
     private static void handleVillagerTrading(TradeOptions config, LocalPlayer player, MultiPlayerGameMode interaction) {
         String override=prefs.plugins==null?null:prefs.plugins.tradeEntity();
+        var allowed=VillagerProfessionCatalog.allowedProfessionIds(config.villagerProfession,config.customProfessions);
         List<Entity> visible = nearby(player, Entity.class, config.tradeRange,
             entity -> entity.isAlive() && (override==null
-                ? entity instanceof Villager v && isAllowedProfession(v, config)
+                ? entity instanceof Villager v && isAllowedProfession(v, allowed)
                 : override.equals(BuiltInRegistries.ENTITY_TYPE.getKey(entity.getType()).toString())));
 
+        Map<UUID,Entity> byId=new HashMap<>();
         for (Entity villager : visible) {
             UUID uuid = villager.getUUID();
-            if (!villagerOrderMap.containsKey(uuid)) {
-                villagerOrderMap.put(uuid, villagerOrderMap.size());
-                orderedVillagers.add(uuid);
+            byId.put(uuid,villager);
+            if (session.enqueue(uuid)) {
                 debug(config, player, Component.translatable("momohub.trade.debug.queued", uuid.toString().substring(0, 8)));
             }
         }
-        if (orderedVillagers.isEmpty()) return;
+        if (session.size()==0) return;
 
         int checked = 0;
-        while (checked < orderedVillagers.size()) {
+        while (checked < session.size()) {
             startRoundIfNeeded(config, player);
-            UUID targetUuid = orderedVillagers.get(currentIndex);
-            Optional<Entity> target = visible.stream().filter(v -> v.getUUID().equals(targetUuid)).findFirst();
-            if (target.isPresent()) {
-                tradeWith(config, player, interaction, target.get(), targetUuid);
+            UUID targetUuid = session.target(currentIndex);
+            Entity target=byId.get(targetUuid);
+            if (target!=null) {
+                tradeWith(config, player, interaction, target, targetUuid);
                 return;
             }
-            currentIndex = (currentIndex + 1) % orderedVillagers.size();
+            currentIndex = (currentIndex + 1) % session.size();
             checked++;
         }
         perTargetCooldown = 5;
@@ -198,25 +238,23 @@ public final class TradeClient {
 
     private static void tradeWith(TradeOptions config, LocalPlayer player, MultiPlayerGameMode interaction,
                                   Entity target, UUID targetUuid) {
+        if(!prefs.automation.acquire(TRADE)) return;
+        session.request();
         int position = currentIndex + 1;
-        int total = orderedVillagers.size();
+        int total = session.size();
         pendingTrade = TradeContext.from(target, position, total);
         pendingTradeTicks = 0;
         favoriteTrader.rememberInteractionTarget(targetUuid);
-        interact(interaction, player, target);
+        InventoryCompat.interact(interaction,player,target);
         debug(config, player, Component.translatable("momohub.trade.debug.trading",
             position, total, targetUuid.toString().substring(0, 8), String.format("%.2f", target.distanceTo(player))
         ).withStyle(ChatFormatting.GREEN));
         perTargetCooldown = config.villagerCooldownTicks;
     }
 
-    private static void interact(MultiPlayerGameMode interaction, LocalPlayer player, Entity target) {
-        interaction.interact(player, target, new EntityHitResult(target), InteractionHand.MAIN_HAND);
-    }
-
     private static void advanceCurrentIndex() {
         currentIndex++;
-        if (currentIndex >= orderedVillagers.size()) {
+        if (currentIndex >= session.size()) {
             currentIndex = 0;
             roundCooldown = options().tradeCooldownTicks;
             roundStartTick = -1;
@@ -224,14 +262,12 @@ public final class TradeClient {
     }
 
     private static void overlay(Minecraft client, String key) {
-        client.gui.setOverlayMessage(Component.translatable(key, pendingTrade.professionText(),
+        ScreenCompat.overlay(client,Component.translatable(key, pendingTrade.professionText(),
             pendingTrade.position(), pendingTrade.total()), false);
     }
 
     private static void processPendingDrop(TradeOptions config) {
-        if (pendingDropTicks <= 0) return;
-        pendingDropTicks--;
-        if (pendingDropTicks == 0 && enabled() && config.dropMode != TradeOptions.DropMode.DISABLED) {
+        if (session.dropDue() && config.dropMode != TradeOptions.DropMode.DISABLED && prefs.automation.use(TRADE)) {
             for (Item item : dropItems(config.dropItems)) InventoryDropper.keepOnlyOne(item);
         }
     }
@@ -270,7 +306,7 @@ public final class TradeClient {
             perTargetCooldown = 10;
             return;
         }
-        interact(interaction, player, nearest);
+        if(prefs.automation.use(TRADE)) InventoryCompat.interact(interaction,player,nearest);
         perTargetCooldown = config.villagerCooldownTicks;
     }
 
@@ -281,8 +317,7 @@ public final class TradeClient {
         return player.level().getEntitiesOfClass(type, box, entity -> entity.distanceTo(player) <= range && filter.test(entity));
     }
 
-    private static boolean isAllowedProfession(Villager villager, TradeOptions config) {
-        Set<String> allowed = VillagerProfessionCatalog.allowedProfessionIds(config.villagerProfession, config.customProfessions);
+    private static boolean isAllowedProfession(Villager villager, Set<String> allowed) {
         if (allowed == null || allowed.isEmpty()) return true;
         Holder<VillagerProfession> profession = villager.getVillagerData().profession();
         Identifier id = BuiltInRegistries.VILLAGER_PROFESSION.getKey(profession.value());
@@ -295,28 +330,25 @@ public final class TradeClient {
         currentIndex = 0;
         lastCompletedIndex = -1;
         roundStartTick = -1;
-        villagerOrderMap.clear();
-        orderedVillagers.clear();
+        session.clear();
         cachedDropItems = List.of();
         cachedDropItemsString = "";
-        pendingDropTicks = 0;
-        pendingTradeTicks = 0;
-        pendingTrade = TradeContext.empty();
+        cancelRequest();
     }
 
     private static void pauseRoundStateForResume() {
         roundCooldown = 0;
         perTargetCooldown = 0;
-        pendingTradeTicks = 0;
-        pendingTrade = TradeContext.empty();
-        if (orderedVillagers.isEmpty()) {
+        cancelRequest();
+        session.pause();
+        if (session.size()==0) {
             currentIndex = 0;
             lastCompletedIndex = -1;
             roundStartTick = -1;
             return;
         }
         int resume = lastCompletedIndex >= 0 ? lastCompletedIndex : currentIndex;
-        currentIndex = Math.clamp(resume, 0, orderedVillagers.size() - 1);
+        currentIndex = Math.clamp(resume, 0, session.size() - 1);
         if (currentIndex == 0) roundStartTick = -1;
     }
 
@@ -334,8 +366,6 @@ public final class TradeClient {
             Identifier id = BuiltInRegistries.VILLAGER_PROFESSION.getKey(profession.value());
             return new TradeContext(villager.getUUID(), id == null ? "" : id.toString(), position, total);
         }
-
-        boolean isActive() { return targetUuid != null; }
 
         Component professionText() {
             if (professionId.isBlank()) return Component.translatable("momohub.trade.profession.unknown");

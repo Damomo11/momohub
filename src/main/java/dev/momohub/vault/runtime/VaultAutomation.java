@@ -1,7 +1,13 @@
 package dev.momohub.vault.runtime;
 
+import dev.momohub.platform.ScreenCompat;
+import dev.momohub.platform.InventoryCompat;
+import dev.momohub.Automation;
+import static dev.momohub.Automation.Task.VAULT;
+
 import dev.momohub.vault.VaultOptions;
 import dev.momohub.vault.VaultStorage;
+import dev.momohub.vault.VaultTrash;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
@@ -14,7 +20,6 @@ import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.tags.ItemTags;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.player.Inventory;
-import net.minecraft.world.inventory.ContainerInput;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
@@ -44,9 +49,13 @@ final class VaultAutomation {
         VaultRefill.reset();
     }
 
-    void tick(Minecraft client,boolean enabled,VaultOptions options,Collection<VaultClient.Tracked> loaded,VaultStorage storage) {
+    void tick(Minecraft client,boolean enabled,VaultOptions options,Collection<VaultClient.Tracked> loaded,VaultStorage storage,Automation actions) {
         var player=client.player;
-        if(owner!=player) { reset(); owner=player; }
+        if(owner!=player || player==null || !player.isAlive() || client.gameMode==null) {
+            reset();
+            actions.release(VAULT);
+            owner=player;
+        }
         if(player==null || client.level==null || client.gameMode==null) return;
         int now=player.tickCount;
         // Keep listening for late replies even after a minecart has passed the vault.
@@ -63,19 +72,25 @@ final class VaultAutomation {
         });
         boolean drop=options.autoDrop && !options.trashItems.isEmpty();
         boolean ready=enabled && (options.autoOpen || drop) && player.isAlive() && !player.isSpectator()
-            && client.isWindowActive() && client.screen==null && !client.isPaused()
+            && client.isWindowActive() && ScreenCompat.current(client)==null && !client.isPaused()
             && !player.isUsingItem() && !client.options.keyUse.isDown() && !client.options.keyAttack.isDown();
-        if(VaultRefill.tick(client,ready && options.autoOpen && options.quickShulker)) return;
+        if(VaultRefill.busy()) {
+            if(!actions.owns(VAULT)) VaultRefill.reset();
+            else VaultRefill.tick(client,ready && options.autoOpen && options.quickShulker);
+            if(!VaultRefill.busy()) actions.release(VAULT);
+            return;
+        }
+        if(!actions.available(VAULT)) return;
         if(!ready || player.containerMenu!=player.inventoryMenu
             || !player.inventoryMenu.getCarried().isEmpty()) return;
-        if(options.autoOpen && tryOpen(client,options,loaded,storage)) return;
+        if(options.autoOpen && tryOpen(client,options,loaded,storage,actions)) return;
         if(drop && now>=nextDrop) {
             nextDrop=now+5;
-            dropOne(client,options);
+            dropOne(client,options,actions);
         }
     }
 
-    private boolean tryOpen(Minecraft client,VaultOptions options,Collection<VaultClient.Tracked> loaded,VaultStorage storage) {
+    private boolean tryOpen(Minecraft client,VaultOptions options,Collection<VaultClient.Tracked> loaded,VaultStorage storage,Automation actions) {
         var player=client.player;
         Vec3 eye=player.getEyePosition();
         double reach=Math.min(options.openRange,player.blockInteractionRange());
@@ -102,10 +117,12 @@ final class VaultAutomation {
         }
         Target first=normal,second=ominous;
         if(first==null || (second!=null && second.distance<first.distance)) { first=ominous; second=normal; }
-        if(first!=null && first.slot>=0) use(client,first);
-        else if(second!=null && second.slot>=0) use(client,second);
-        else return first!=null && options.quickShulker && (VaultRefill.start(client,first.key)
-            || (second!=null && VaultRefill.start(client,second.key)));
+        Target usable=first!=null && first.slot>=0 ? first : second;
+        if(usable!=null && usable.slot>=0) {
+            if(!actions.use(VAULT)) return false;
+            use(client,usable);
+        } else return first!=null && options.quickShulker && (VaultRefill.start(client,first.key,actions)
+            || (second!=null && VaultRefill.start(client,second.key,actions)));
         return true;
     }
 
@@ -137,7 +154,7 @@ final class VaultAutomation {
         int source=menu.findSlot(inv,target.slot).orElse(-1);
         if(swap) {
             if(source<0 || !menu.getSlot(source).mayPickup(player)) return;
-            client.gameMode.handleContainerInput(menu.containerId,source,selected,ContainerInput.SWAP,player);
+            InventoryCompat.swap(client.gameMode,menu.containerId,source,selected,player);
         }
         try {
             if(!player.getItemInHand(hand).is(target.key)) return;
@@ -148,7 +165,7 @@ final class VaultAutomation {
         } finally {
             usingKey=false;
             if(swap && player.containerMenu==menu)
-                client.gameMode.handleContainerInput(menu.containerId,source,selected,ContainerInput.SWAP,player);
+                InventoryCompat.swap(client.gameMode,menu.containerId,source,selected,player);
         }
     }
 
@@ -156,21 +173,26 @@ final class VaultAutomation {
         if(stack.isEmpty() || stack.is(Items.TRIAL_KEY) || stack.is(Items.OMINOUS_TRIAL_KEY)
             || stack.is(ItemTags.SHULKER_BOXES) || stack.has(DataComponents.CONTAINER)
             || stack.has(DataComponents.CUSTOM_NAME)) return false;
+        if(stack.is(Items.TIPPED_ARROW)) {
+            var potion=stack.get(DataComponents.POTION_CONTENTS);
+            if(potion==null || !potion.getAllEffects().iterator().hasNext()) return false;
+            boolean poison=potion.is(Potions.POISON) || potion.is(Potions.LONG_POISON) || potion.is(Potions.STRONG_POISON);
+            return options.trashItems.contains(poison?VaultTrash.POISON_ARROWS:VaultTrash.OTHER_TIPPED_ARROWS);
+        }
         if(!options.trashItems.contains(BuiltInRegistries.ITEM.getKey(stack.getItem()).toString())) return false;
+        if(stack.is(Items.DIAMOND_AXE) || stack.is(Items.DIAMOND_CHESTPLATE)) {
+            var enchants=stack.get(DataComponents.ENCHANTMENTS);
+            if(enchants!=null && enchants.keySet().size()>=3) return false;
+        }
         if(stack.is(Items.ENCHANTED_BOOK)) {
             var enchants=stack.get(DataComponents.STORED_ENCHANTMENTS);
             return enchants!=null && !enchants.isEmpty()
                 && enchants.keySet().stream().noneMatch(e->e.is(Enchantments.WIND_BURST));
         }
-        if(stack.is(Items.TIPPED_ARROW)) {
-            var potion=stack.get(DataComponents.POTION_CONTENTS);
-            return potion!=null && (potion.is(Potions.POISON) || potion.is(Potions.LONG_POISON)
-                || potion.is(Potions.STRONG_POISON));
-        }
         return true;
     }
 
-    private static void dropOne(Minecraft client,VaultOptions options) {
+    private static void dropOne(Minecraft client,VaultOptions options,Automation actions) {
         var player=client.player;
         var inv=player.getInventory();
         var menu=player.inventoryMenu;
@@ -179,7 +201,7 @@ final class VaultAutomation {
             if(i==inv.getSelectedSlot() || !disposable(stack,options)) continue;
             int slot=menu.findSlot(inv,i).orElse(-1);
             if(slot<0 || !menu.getSlot(slot).mayPickup(player)) continue;
-            client.gameMode.handleContainerInput(menu.containerId,slot,1,ContainerInput.THROW,player);
+            if(actions.use(VAULT)) InventoryCompat.drop(client.gameMode,menu.containerId,slot,1,player);
             return;
         }
     }

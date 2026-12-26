@@ -1,6 +1,10 @@
 package dev.momohub.crossbow.runtime;
 
+import dev.momohub.platform.ScreenCompat;
+import dev.momohub.platform.InventoryCompat;
 import dev.momohub.Preferences;
+import dev.momohub.platform.ContainerGuard;
+import static dev.momohub.Automation.Task.CROSSBOW;
 import dev.momohub.crossbow.RefillPlan;
 
 import java.util.OptionalInt;
@@ -13,7 +17,6 @@ import net.minecraft.core.component.DataComponents;
 import net.minecraft.tags.ItemTags;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.inventory.AbstractContainerMenu;
-import net.minecraft.world.inventory.ContainerInput;
 import net.minecraft.world.item.CrossbowItem;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
@@ -21,7 +24,6 @@ import net.minecraft.world.item.component.Fireworks;
 
 public final class AxShulkersArrowRefill {
     private static final int OPEN_TIMEOUT_TICKS = 20;
-    private static final int EMPTY_CONTENT_WAIT_TICKS = 4;
     private static final int FAILURE_RETRY_TICKS = 100;
     // Player inventory slots in visual order: main inventory rows left to right,
     // top to bottom, then the hotbar.
@@ -51,17 +53,24 @@ public final class AxShulkersArrowRefill {
     private static AbstractContainerMenu owned;
     private static LocalPlayer owner;
     private static ItemStack selected=ItemStack.EMPTY;
+    private static ItemStack requestedBox=ItemStack.EMPTY;
+    private static boolean received;
+
+    public static void received(int id,int slots) {
+        if(owned!=null && owned.containerId==id && slots==owned.slots.size()) received=true;
+    }
 
     public static void configure(Preferences settings) { prefs=settings; }
 
     public static boolean busy() { return state!=State.IDLE; }
 
     public static boolean shouldFire(Minecraft client) {
-        if(prefs==null || dev.momohub.vault.runtime.VaultRefill.busy()) return false;
+        if(prefs==null) return false;
         LocalPlayer player=client.player;
-        if(owner!=player) { resetState(); owner=player; }
-        boolean enabled=prefs.active("crossbow") && player!=null && player.isAlive()
-            && client.isWindowActive() && client.screen==null && client.options.keyUse.isDown();
+        if(owner!=player || (busy() && !prefs.automation.owns(CROSSBOW))) { resetState(); owner=player; }
+        if(!prefs.automation.available(CROSSBOW)) return false;
+        boolean enabled=prefs.active("crossbow") && !prefs.active("soul") && player!=null && player.isAlive()
+            && client.isWindowActive() && ScreenCompat.current(client)==null && client.options.keyUse.isDown();
         if(!enabled && state==State.IDLE) { retryCooldown=0; return false; }
         ItemStack bow=ItemStack.EMPTY;
         if(enabled) {
@@ -69,7 +78,8 @@ public final class AxShulkersArrowRefill {
             else if(player.getOffhandItem().getItem() instanceof CrossbowItem) bow=player.getOffhandItem();
         }
         if(tick(client,bow,prefs.crossbowOptions().refill,enabled)) return false;
-        return !bow.isEmpty() && player.containerMenu==player.inventoryMenu;
+        return !bow.isEmpty() && player.containerMenu==player.inventoryMenu
+            && player.inventoryMenu.getCarried().isEmpty() && prefs.automation.use(CROSSBOW);
     }
 
     private static boolean tick(Minecraft client, ItemStack crossbow, boolean enabled, boolean useKeyDown) {
@@ -95,15 +105,17 @@ public final class AxShulkersArrowRefill {
     }
 
     public static boolean shouldSuppressScreen(Minecraft client, Screen newScreen) {
-        if (state != State.WAITING_FOR_CONTAINER || client.player!=owner || client.screen!=null
+        if (state != State.WAITING_FOR_CONTAINER || client.player!=owner || ScreenCompat.current(client)!=null
             || client.player == null
             || !(newScreen instanceof AbstractContainerScreen<?> containerScreen)
             || client.player.containerMenu != containerScreen.getMenu()
-            || getShulkerSlotCount(client.player.containerMenu,client.player.getInventory())!=27) {
+            || !prefs.automation.owns(CROSSBOW)
+            || !ContainerGuard.layout(client.player.containerMenu,client.player.getInventory())) {
             return false;
         }
 
         selected=ItemStack.EMPTY;
+        received=false;
         owned=client.player.containerMenu;
         state = State.SEARCHING_CONTAINER;
         waitTicks = 0;
@@ -122,7 +134,7 @@ public final class AxShulkersArrowRefill {
             return false;
         }
 
-        if (client.screen != null
+        if (ScreenCompat.current(client) != null
             || player.containerMenu != player.inventoryMenu
             || !player.inventoryMenu.getCarried().isEmpty()
             || CrossbowItem.isCharged(crossbow)
@@ -136,12 +148,13 @@ public final class AxShulkersArrowRefill {
             return false;
         }
 
+        if(!prefs.automation.acquire(CROSSBOW)) return false;
         nextShulkerVisualIndex = 0;
         return tryNextShulker(client, player, gameMode);
     }
 
     private static boolean tryNextShulker(Minecraft client, LocalPlayer player, MultiPlayerGameMode gameMode) {
-        if (client.screen != null || player.containerMenu != player.inventoryMenu || !player.inventoryMenu.getCarried().isEmpty()) {
+        if (ScreenCompat.current(client) != null || player.containerMenu != player.inventoryMenu || !player.inventoryMenu.getCarried().isEmpty()) {
             finish(false);
             return true;
         }
@@ -158,10 +171,11 @@ public final class AxShulkersArrowRefill {
                 continue;
             }
 
+            requestedBox=inventory.getItem(inventorySlot).copy();
             openInventorySlot = inventorySlot;
             waitTicks = 0;
             state = State.WAITING_FOR_CONTAINER;
-            gameMode.handleContainerInput(player.inventoryMenu.containerId, menuSlot.getAsInt(), 1, ContainerInput.PICKUP, player);
+            InventoryCompat.pickup(gameMode,player.inventoryMenu.containerId,menuSlot.getAsInt(),1,player);
             return true;
         }
 
@@ -171,7 +185,7 @@ public final class AxShulkersArrowRefill {
     }
 
     private static boolean waitForContainer(Minecraft client, LocalPlayer player, MultiPlayerGameMode gameMode) {
-        if (client.screen != null) {
+        if (ScreenCompat.current(client) != null) {
             closeOrRollback(player, gameMode);
             finish(false);
         } else if (++waitTicks >= OPEN_TIMEOUT_TICKS) {
@@ -183,13 +197,20 @@ public final class AxShulkersArrowRefill {
 
     private static boolean searchContainer(LocalPlayer player, MultiPlayerGameMode gameMode) {
         AbstractContainerMenu containerMenu = player.containerMenu;
-        int shulkerSlotCount = getShulkerSlotCount(containerMenu, player.getInventory());
-        if (containerMenu!=owned || shulkerSlotCount!=27 || !containerMenu.getCarried().isEmpty()) {
+        if (containerMenu!=owned || !ContainerGuard.layout(containerMenu,player.getInventory())
+            || !containerMenu.getCarried().isEmpty()) {
+            if(containerMenu==owned) player.closeContainer();
             finish(false);
             return true;
         }
         waitTicks++;
         if(selected.isEmpty()) {
+            if(!received && waitTicks<OPEN_TIMEOUT_TICKS) return true;
+            if(!received || !ContainerGuard.matchesBox(requestedBox,i->containerMenu.getSlot(i).getItem())) {
+                player.closeContainer();
+                finish(false);
+                return true;
+            }
             int first=findProjectileSlot(containerMenu,27);
             if(first>=0) selected=containerMenu.getSlot(first).getItem().copy();
         }
@@ -221,17 +242,14 @@ public final class AxShulkersArrowRefill {
             return true;
         }
 
-        // Content arrived but holds no projectile (or stayed empty long enough): move on.
-        if (hasAnyShulkerItem(containerMenu, shulkerSlotCount) || waitTicks >= EMPTY_CONTENT_WAIT_TICKS) {
-            player.closeContainer();
-            state = State.TRYING_NEXT_SHULKER;
-            waitTicks = 0;
-        }
+        player.closeContainer();
+        state = State.TRYING_NEXT_SHULKER;
+        waitTicks = 0;
         return true;
     }
 
     private static void pickup(LocalPlayer player, MultiPlayerGameMode gameMode, int slot,int button) {
-        gameMode.handleContainerInput(player.containerMenu.containerId,slot,button,ContainerInput.PICKUP,player);
+        InventoryCompat.pickup(gameMode,player.containerMenu.containerId,slot,button,player);
     }
 
     private static boolean takeAmmo(AbstractContainerMenu menu,RefillPlan plan,LocalPlayer player,MultiPlayerGameMode gameMode) {
@@ -244,7 +262,7 @@ public final class AxShulkersArrowRefill {
             // Keep existing equipment in the player's inventory. Never swap it into a box.
             int spare=-1;
             for(int slot:VISUAL_ORDER) {
-                if(slot==hand || !inventory.getItem(slot).isEmpty()) continue;
+                if(slot==hand || slot==openInventorySlot || !inventory.getItem(slot).isEmpty()) continue;
                 spare=menu.findSlot(inventory,slot).orElse(-1);
                 if(spare>=0) break;
             }
@@ -258,11 +276,11 @@ public final class AxShulkersArrowRefill {
                 if(!menu.getCarried().isEmpty() || menu.getSlot(spare).getItem().getCount()!=plan.amount()) return false;
                 source=spare;
             } else {
-                gameMode.handleContainerInput(menu.containerId,spare,hand,ContainerInput.SWAP,player);
+                InventoryCompat.swap(gameMode,menu.containerId,spare,hand,player);
                 if(!inventory.getItem(hand).isEmpty()) return false;
             }
         }
-        gameMode.handleContainerInput(menu.containerId,source,hand,ContainerInput.SWAP,player);
+        InventoryCompat.swap(gameMode,menu.containerId,source,hand,player);
         return ItemStack.isSameItemSameComponents(inventory.getItem(hand),original)
             && inventory.getItem(hand).getCount()==plan.amount();
     }
@@ -281,7 +299,7 @@ public final class AxShulkersArrowRefill {
                 continue;
             }
 
-            gameMode.handleContainerInput(player.inventoryMenu.containerId, menuSlot.getAsInt(), swapButton, ContainerInput.SWAP, player);
+            InventoryCompat.swap(gameMode,player.inventoryMenu.containerId,menuSlot.getAsInt(),swapButton,player);
             return isFreeHandHoldingFirework(player);
         }
         return false;
@@ -328,40 +346,6 @@ public final class AxShulkersArrowRefill {
         return fireworks != null && !fireworks.explosions().isEmpty();
     }
 
-    private static boolean hasAnyShulkerItem(AbstractContainerMenu menu, int shulkerSlotCount) {
-        for (int slot = 0; slot < shulkerSlotCount; slot++) {
-            if (menu.getSlot(slot).hasItem()) {
-                return true;
-            }
-        }
-        return false;
-    }
-
-    private static int getShulkerSlotCount(AbstractContainerMenu menu, Inventory inventory) {
-        if (menu == null || menu == inventory.player.inventoryMenu || menu.slots.isEmpty()) {
-            return 0;
-        }
-
-        int containerSize = menu.getSlot(0).container.getContainerSize();
-        if (containerSize != 27 || menu.slots.size() < containerSize + Inventory.INVENTORY_SIZE) {
-            return 0;
-        }
-
-        Object shulkerContainer = menu.getSlot(0).container;
-        for (int slot = 0; slot < containerSize; slot++) {
-            if (menu.getSlot(slot).container != shulkerContainer) {
-                return 0;
-            }
-        }
-
-        for (int slot = containerSize; slot < menu.slots.size(); slot++) {
-            if (menu.getSlot(slot).container == inventory) {
-                return containerSize;
-            }
-        }
-        return 0;
-    }
-
     private static void rollbackInventoryClick(LocalPlayer player, MultiPlayerGameMode gameMode) {
         if (openInventorySlot < 0 || player.containerMenu != player.inventoryMenu) {
             return;
@@ -369,9 +353,9 @@ public final class AxShulkersArrowRefill {
 
         OptionalInt menuSlot = player.inventoryMenu.findSlot(player.getInventory(), openInventorySlot);
         if (menuSlot.isPresent()
-            && player.inventoryMenu.getCarried().is(ItemTags.SHULKER_BOXES)
+            && ItemStack.matches(player.inventoryMenu.getCarried(),requestedBox)
             && player.inventoryMenu.getSlot(menuSlot.getAsInt()).getItem().isEmpty()) {
-            gameMode.handleContainerInput(player.inventoryMenu.containerId, menuSlot.getAsInt(), 1, ContainerInput.PICKUP, player);
+            InventoryCompat.pickup(gameMode,player.inventoryMenu.containerId,menuSlot.getAsInt(),1,player);
         }
     }
 
@@ -391,19 +375,16 @@ public final class AxShulkersArrowRefill {
     }
 
     private static void finish(boolean success) {
-        state = State.IDLE;
-        owned=null;
-        selected=ItemStack.EMPTY;
-        nextShulkerVisualIndex = 0;
-        openInventorySlot = -1;
-        waitTicks = 0;
+        resetState();
         retryCooldown = success ? 0 : FAILURE_RETRY_TICKS;
     }
 
     private static void resetState() {
+        prefs.automation.release(CROSSBOW);
         state = State.IDLE;
         owned=null;
-        selected=ItemStack.EMPTY;
+        requestedBox=selected=ItemStack.EMPTY;
+        received=false;
         nextShulkerVisualIndex = 0;
         openInventorySlot = -1;
         waitTicks = 0;

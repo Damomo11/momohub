@@ -1,5 +1,6 @@
 package dev.momohub.players.runtime;
 
+import dev.momohub.platform.ScreenCompat;
 import dev.momohub.Preferences;
 import dev.momohub.players.PlayerOptions;
 import dev.momohub.players.PlayerOptions.Slot;
@@ -52,7 +53,7 @@ public final class PlayerDisplay {
         if (client.level == null || client.player == null) return -1;
         if (client.crosshairPickEntity != null) return client.crosshairPickEntity.getId();
         var renderer = client.gameRenderer;
-        var camera = renderer.getMainCamera();
+        var camera = ScreenCompat.camera(renderer);
         if (!camera.isInitialized()) return -1;
         var start = camera.position();
         var forward = camera.forwardVector();

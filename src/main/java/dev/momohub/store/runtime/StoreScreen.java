@@ -1,5 +1,6 @@
 package dev.momohub.store.runtime;
 
+import dev.momohub.platform.ScreenCompat;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.textures.FilterMode;
 import com.mojang.blaze3d.platform.cursor.CursorTypes;
@@ -203,6 +204,7 @@ final class StoreScreen extends Screen {
         int index=offset*COLS+i;
         return i>=0 && i<ROWS*COLS && index<visible.size()?visible.get(index):null;
     }
+    private boolean paintedBusy;
     private void paint() {
         List<Tile> tiles=new ArrayList<>();
         int index=-1,marked=0;
@@ -215,8 +217,13 @@ final class StoreScreen extends Screen {
             selected==null?null:selected.tile,selected==null?0:stock.getOrDefault(selected.key,0),
             selected==null?0:bag.getOrDefault(selected.key,0),amounts,number(),focus,status,store.busy(),
             store.showBoxes(),marked,batch.size(),limit);
-        StorePanel.paint(canvas,background,state,query,amount);
-        HubScreen.upload(canvas,texture);
+        if(!dirty && paintedBusy && state.busy()) {
+            HubScreen.upload(canvas,texture,StorePanel.paintFooter(canvas,background,state));
+        } else {
+            StorePanel.paint(canvas,background,state,query,amount);
+            HubScreen.upload(canvas,texture);
+        }
+        paintedBusy=state.busy();
         dirty=false;
     }
     private void icon(GuiGraphicsExtractor g,Entry entry,int x,int y,float size) {
@@ -230,7 +237,8 @@ final class StoreScreen extends Screen {
         int x=x(mx),y=y(my);
         int tile=tile(x,y);
         String now=store.status();
-        if(!now.equals(status)) { status=now; dirty=true; }
+        boolean progress=!now.equals(status) || paintedBusy!=store.busy();
+        status=now;
         hover=tile;
         if(canvas==null) {
             double density=Math.clamp(minecraft.getWindow().getWidth()/1100.0,1,2);
@@ -241,7 +249,7 @@ final class StoreScreen extends Screen {
             minecraft.getTextureManager().register(ID,texture);
             dirty=true;
         }
-        if(dirty) paint();
+        if(dirty || progress) paint();
         g.pose().pushMatrix();
         g.pose().translate(left,top).scale(scale);
         var sampler=RenderSystem.getSamplerCache().getClampToEdge(FilterMode.LINEAR);
@@ -423,7 +431,7 @@ final class StoreScreen extends Screen {
         changed(); return true;
     }
     @Override public boolean isPauseScreen() { return false; }
-    @Override public void onClose() { if(store.cancel()) minecraft.setScreen(null); }
+    @Override public void onClose() { if(store.cancel()) ScreenCompat.set(minecraft,null); }
     @Override public void removed() {
         store.savePreferences();
         if(focus==1) minecraft.onTextInputFocusChange(this,false); // modern-ime

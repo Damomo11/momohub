@@ -1,5 +1,8 @@
 package dev.momohub.assist.runtime;
 
+import dev.momohub.platform.ScreenCompat;
+import static dev.momohub.Automation.Task.BEACON;
+
 import dev.momohub.Preferences;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry;
@@ -36,7 +39,7 @@ public final class AssistClient {
         var player=client.player;
         return prefs!=null && player!=null && client.level!=null && client.gameMode!=null
             && player.isAlive() && !player.isSpectator() && !prefs.active("soul")
-            && client.screen==null && client.isWindowActive() && !client.isPaused()
+            && ScreenCompat.current(client)==null && client.isWindowActive() && !client.isPaused()
             && player.containerMenu==player.inventoryMenu && player.inventoryMenu.getCarried().isEmpty();
     }
 
@@ -59,6 +62,10 @@ public final class AssistClient {
         if(center==null) return false;
         preview=new BeaconBuild(client,center);
         if(preview.inspect()) {
+            if(!prefs.automation.acquire(BEACON)) {
+                ScreenCompat.overlay(client,Component.literal("其他自动化任务正在操作物品"),false);
+                return true;
+            }
             build=preview;
             lastCenter=center;
             lastWorld=client.level;
@@ -82,13 +89,18 @@ public final class AssistClient {
             lastCenter=null;
         }
         if(build!=null && (build.owner!=player || build.world!=client.level || !player.isAlive()
-            || player.isSpectator() || !prefs.active("beacon") || prefs.active("soul"))) build=null;
+            || player.isSpectator() || !prefs.active("beacon") || prefs.active("soul")
+            || !prefs.automation.owns(BEACON) || player.containerMenu!=player.inventoryMenu)) {
+            prefs.automation.release(BEACON);
+            build=null;
+        }
         if(!playing(client)) return;
         // The starting tick already counts as one locally. Wait for ten full tick intervals
         // before sending release. Vanilla restarts use while the key stays down.
         if(prefs.active("trident") && client.options.keyUse.isDown() && player.isUsingItem()
             && player.getUseItem().is(Items.TRIDENT) && player.getTicksUsingItem()>TridentItem.THROW_THRESHOLD_TIME
-            && EnchantmentHelper.getTridentSpinAttackStrength(player.getUseItem(),player)>0)
+            && EnchantmentHelper.getTridentSpinAttackStrength(player.getUseItem(),player)>0
+            && prefs.automation.use(dev.momohub.Automation.Task.TRIDENT))
             client.gameMode.releaseUsingItem(player);
 
         if(!prefs.active("beacon")) return;
@@ -96,8 +108,9 @@ public final class AssistClient {
             preview=build;
             String message=build.advance(client);
             if(message!=null) {
-                client.gui.setOverlayMessage(Component.literal(message),false);
+                ScreenCompat.overlay(client,Component.literal(message),false);
                 preview=build=null;
+                prefs.automation.release(BEACON);
             }
         } else if(player.getMainHandItem().is(Items.BEACON)) {
             var center=aim(client);

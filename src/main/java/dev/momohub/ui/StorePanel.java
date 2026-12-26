@@ -62,6 +62,34 @@ public final class StorePanel {
         p.g.dispose();
         return canvas;
     }
+    public static Rectangle paintFooter(BufferedImage canvas,BufferedImage background,State state) {
+        double x=canvas.getWidth()/1060.0,y=canvas.getHeight()/682.0;
+        Rectangle region=new java.awt.geom.Rectangle2D.Double(24*x,614*y,730*x,46*y).getBounds();
+        Pen p=new Pen(canvas);
+        p.g.setClip(region);
+        p.g.setComposite(AlphaComposite.Src);
+        p.g.drawImage(background,0,0,null);
+        p.g.setComposite(AlphaComposite.SrcOver);
+        p.g.scale(x,y);
+        footer(p,state);
+        p.g.dispose();
+        return region;
+    }
+
+    private static void footer(Pen p,State s) {
+        p.label(s.barrels+" 个木桶   ·   "+s.size+" 种物品",39,637,17,SUB);
+        p.text(p.fit(s.status,296,16,true),412,637,16,BLUE,true,true);
+        if(s.deposit) {
+            p.center("已选 "+s.batchSize+" 种",615,637,17,BLUE);
+            p.center("清空",705,637,17,SUB);
+        } else {
+            p.fill(round(583,626,22,22,6),s.showBoxes?ON:0xFFFFFF);
+            p.line(round(583,626,22,22,6),alpha(ON,128),1);
+            if(s.showBoxes) Glyph.CHECK.at(p,594,637,17,0xFFFFFF);
+            p.title("显示潜影盒",616,636,18,INK);
+        }
+    }
+
     public static void paint(BufferedImage canvas,BufferedImage background,State s,LineEdit query,LineEdit amount) {
         int[] pixels=((DataBufferInt)canvas.getRaster().getDataBuffer()).getData();
         System.arraycopy(((DataBufferInt)background.getRaster().getDataBuffer()).getData(),0,pixels,0,pixels.length);
@@ -106,17 +134,7 @@ public final class StorePanel {
             p.fill(round(744,Y+5,5,424,3),0xD5E2F0);
             p.fill(round(744,Y+5+(424-h)*s.offset/extra,5,h,3),0x75A3D4);
         }
-        p.label(s.barrels+" 个木桶   ·   "+s.size+" 种物品",39,637,17,SUB);
-        p.text(p.fit(s.status,296,16,true),412,637,16,BLUE,true,true);
-        if(s.deposit) {
-            p.center("已选 "+s.batchSize+" 种",615,637,17,BLUE);
-            p.center("清空",705,637,17,SUB);
-        } else {
-            p.fill(round(583,626,22,22,6),s.showBoxes?ON:0xFFFFFF);
-            p.line(round(583,626,22,22,6),alpha(ON,128),1);
-            if(s.showBoxes) Glyph.CHECK.at(p,594,637,17,0xFFFFFF);
-            p.title("显示潜影盒",616,636,18,INK);
-        }
+        footer(p,s);
 
         if(s.detail!=null) {
             var d=s.detail;

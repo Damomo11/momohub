@@ -1,6 +1,10 @@
 package dev.momohub.store.runtime;
 
+import dev.momohub.platform.ScreenCompat;
 import dev.momohub.Preferences;
+import dev.momohub.platform.ContainerGuard;
+import static dev.momohub.Automation.Task.STORE;
+import net.minecraft.world.level.block.entity.BarrelBlockEntity;
 import java.nio.file.Path;
 import java.util.*;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.*;
@@ -11,7 +15,6 @@ import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.inventory.ContainerScreen;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.world.inventory.AbstractContainerMenu;
-import net.minecraft.world.inventory.ShulkerBoxMenu;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -19,7 +22,6 @@ import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
-import net.minecraft.world.inventory.ChestMenu;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.chunk.status.ChunkStatus;
@@ -45,6 +47,10 @@ public final class StoreClient {
     private int tick,timeout,total,done,missed;
     private boolean scanning,remote,handshake;
     private BlockPos current;
+    private Iterator<BlockPos> looseTargets=Collections.emptyIterator();
+    private boolean awaitingBarrel;
+    private Component expectedName;
+    private final net.minecraft.client.player.LocalPlayer owner;
     private AbstractContainerMenu opened;
     private BoxTransfer loan;
     private boolean openBoxInBarrelView=true;
@@ -72,7 +78,7 @@ public final class StoreClient {
                 return InteractionResult.PASS;
             var barrel=s.cache.barrels.get(hit.getBlockPos());
             if(barrel==null) return InteractionResult.PASS;
-            if(s.client.screen==null && player.containerMenu==player.inventoryMenu && !s.busy()) {
+            if(ScreenCompat.current(s.client)==null && player.containerMenu==player.inventoryMenu && !s.busy()) {
                 s.warehouse=barrel.warehouse();
                 s.note="";
                 s.show();
@@ -82,13 +88,15 @@ public final class StoreClient {
     }
     private static void detach() {
         StoreServux.stop();
+        prefs.automation.release(STORE);
         if(live!=null) { live.cache.save(); live.savePreferences(); }
         live=null;
     }
     public static Vec2 walkInput() {
         var store=live;
-        if(store==null || !store.walk.moving() || !prefs.active("store") || prefs.active("soul")
-            || store.client.screen!=store.view || store.client.level!=store.level) return null;
+        if(store==null || !store.walk.moving() || !prefs.automation.owns(STORE)
+            || store.client.player!=store.owner || !prefs.active("store") || prefs.active("soul")
+            || ScreenCompat.current(store.client)!=store.view || store.client.level!=store.level) return null;
         var player=store.client.player;
         return player!=null && player.isAlive() && !player.isSpectator() && player.containerMenu==player.inventoryMenu
             ?store.walk.input(player):null;
@@ -96,6 +104,7 @@ public final class StoreClient {
     private StoreClient(Minecraft mc) {
         client=mc;
         level=mc.level;
+        owner=mc.player;
         var local=mc.getSingleplayerServer();
         var server=mc.getCurrentServer();
         String host=local!=null?"local:"+local.getWorldPath(LevelResource.ROOT).normalize().toAbsolutePath():
@@ -106,7 +115,7 @@ public final class StoreClient {
     public static int sync(int radius) {
         var client=Minecraft.getInstance();
         if(client.player==null || client.level==null || client.gameMode==null || client.player.isSpectator() || prefs.active("soul")) {
-            client.gui.setOverlayMessage(Component.literal("请先回到玩家视角"),false);
+            ScreenCompat.overlay(client,Component.literal("请先回到玩家视角"),false);
             return 0;
         }
         if(live!=null && live.busy()) return 0;
@@ -115,12 +124,12 @@ public final class StoreClient {
         return 1;
     }
     private static void tick(Minecraft client) {
-        if(live!=null && client.level!=live.level) detach();
+        if(live!=null && (client.level!=live.level || client.player!=live.owner)) { requested=0; detach(); }
         if(client.level==null || client.player==null || client.gameMode==null) return;
         if(!prefs.active("store")) {
             requested=0;
             if(live!=null && live.busy()) live.finish("操作已停止");
-            if(live!=null && client.screen==live.view && live.view!=null) client.setScreen(null);
+            if(live!=null && ScreenCompat.current(client)==live.view && live.view!=null) ScreenCompat.set(client,null);
             return;
         }
         if(live==null) live=new StoreClient(client);
@@ -148,20 +157,21 @@ public final class StoreClient {
         if(requested>0) {
             int radius=requested;
             requested=0;
-            if(client.player.containerMenu==client.player.inventoryMenu && client.player.isAlive()) scan(radius);
+            if(!prefs.automation.available(STORE)) message("其他自动化任务正在操作物品");
+            else if(client.player.containerMenu==client.player.inventoryMenu && client.player.isAlive() && prefs.automation.acquire(STORE)) scan(radius);
             else message("请先关闭容器");
         }
         if(!busy()) {
-            if(client.screen!=view) view=null;
+            if(ScreenCompat.current(client)!=view) view=null;
             return;
         }
-        if(client.screen!=view || !client.player.isAlive() || client.player.isSpectator() || prefs.active("soul")) {
+        if(!prefs.automation.owns(STORE) || ScreenCompat.current(client)!=view || !client.player.isAlive() || client.player.isSpectator() || prefs.active("soul")) {
             finish("已停止");
             return;
         }
         if(remote) { pump(); return; }
         if(current==null) {
-            current=targets.poll();
+            current=looseTargets.hasNext()?looseTargets.next():targets.poll();
             if(current==null) {
                 if(!unpacking && allowUnpack && moved<wanted) {
                     unpacking=true;
@@ -206,7 +216,7 @@ public final class StoreClient {
                         loan.phase=BoxTransfer.Phase.OPEN;
                     } else returnBox(restored?"服务器未开启快捷潜影盒":"开盒未确认，请检查物品");
                 } else if(confirm || loan!=null) finish("未确认本次存取，请重新同步");
-                else skip();
+                else finish("等待木桶超时，已停止以免错认延迟打开的容器");
             }
             return;
         }
@@ -228,6 +238,10 @@ public final class StoreClient {
         walk.stop();
         // A delayed verification must not leave a completed transfer out of the disk snapshot.
         timeout=tick+(confirm || loan!=null?120:50);
+        var entity=level.getBlockEntity(current);
+        if(!(entity instanceof BarrelBlockEntity barrel)) { skip(); return; }
+        expectedName=barrel.getCustomName();
+        awaitingBarrel=true;
         internal=true;
         try {
             client.gameMode.useItemOn(client.player,InteractionHand.MAIN_HAND,hit);
@@ -235,11 +249,11 @@ public final class StoreClient {
     }
 
     private void message(String text) {
-        client.gui.setOverlayMessage(Component.literal("木桶仓库 · "+text),false);
+        ScreenCompat.overlay(client,Component.literal("木桶仓库 · "+text),false);
     }
     private void show() {
         view=new StoreScreen(this,prefs.scale);
-        client.setScreen(view);
+        ScreenCompat.set(client,view);
     }
     private void scan(int radius) {
         var origin=client.player.blockPosition();
@@ -316,25 +330,27 @@ public final class StoreClient {
     public static boolean hide(Screen screen) {
         var s=live;
         if(s==null) return false;
-        if(screen==null && s.client.screen==s.view) {
+        if(screen==null && ScreenCompat.current(s.client)==s.view) {
             if(s.closing) return true;
             // Some servers explicitly close the old barrel screen before opening the box.
             if(s.loan!=null && s.loan.phase==BoxTransfer.Phase.WAIT && s.client.player!=null
                 && s.loan.clickMenu!=s.client.player.inventoryMenu
                 && s.client.player.containerMenu==s.client.player.inventoryMenu) return true;
         }
-        if(!s.busy() || s.current==null || s.timeout==0 || s.opened!=null || s.client.screen!=s.view) return false;
+        if(!s.busy() || !prefs.automation.owns(STORE) || s.current==null || s.timeout==0
+            || s.opened!=null || ScreenCompat.current(s.client)!=s.view || s.client.level!=s.level || s.client.player!=s.owner
+            || !s.level.getBlockState(s.current).is(Blocks.BARREL)
+            || !(screen instanceof AbstractContainerScreen<?> container)) return false;
+        var menu=container.getMenu();
+        if(menu!=s.owner.containerMenu || !ContainerGuard.layout(menu,s.owner.getInventory())) return false;
         if(s.loan!=null && s.loan.phase==BoxTransfer.Phase.WAIT) {
-            if(!(screen instanceof AbstractContainerScreen<?> box) || box.getMenu().slots.size()!=63
-                || !(box.getMenu() instanceof ShulkerBoxMenu || box.getMenu() instanceof ChestMenu)) return false;
-            s.opened=box.getMenu(); s.loan.phase=BoxTransfer.Phase.EXTRACT;
-            return true;
+            s.loan.phase=BoxTransfer.Phase.EXTRACT;
+        } else {
+            if(!s.awaitingBarrel || !(screen instanceof ContainerScreen)
+                || !ContainerGuard.barrelTitle(screen.getTitle(),s.expectedName)) return false;
+            s.awaitingBarrel=false;
         }
-        if(!(screen instanceof ContainerScreen container) || container.getMenu().getRowCount()!=3) return false;
-        // Do not send inventory clicks to unrelated three-row menus opened by server plugins.
-        if(screen.getTitle().getContents() instanceof net.minecraft.network.chat.contents.TranslatableContents title
-            && !title.getKey().equals("container.barrel")) return false;
-        s.opened=container.getMenu();
+        s.opened=menu;
         return true;
     }
     public static void received(int id,int slots) {
@@ -347,7 +363,7 @@ public final class StoreClient {
             try { client.player.closeContainer(); }
             finally { closing=false; }
         }
-        opened=null; received=false; timeout=0;
+        opened=null; received=false; timeout=0; awaitingBarrel=false; expectedName=null;
     }
 
     private void handleMenu() {
@@ -425,6 +441,10 @@ public final class StoreClient {
     }
     private void handleBox(List<ItemStack> stacks) {
         if(loan!=null && loan.phase==BoxTransfer.Phase.EXTRACT) {
+            if(loan.extracted==0 && !ContainerGuard.matchesBox(loan.box,i->opened.getSlot(i).getItem())) {
+                finish("潜影盒内容不符，已停止，请检查背包");
+                return;
+            }
             if(cancelling || loan.extract(client,opened)) returnBox(loan.error);
             return;
         }
@@ -477,15 +497,16 @@ public final class StoreClient {
         }
         loan=null; unpacking=allowUnpack=cancelling=false;
         batch.clear(); batchTotal=batchDone=0;
-        if(planned>0 && !confirm && opened!=null && client.player!=null && client.player.containerMenu==opened)
-            cache.update(current,warehouse,Stock.read(opened));
+        // Cancelled local click predictions are not a confirmed server snapshot.
+        looseTargets=Collections.emptyIterator();
         stopRemote();
         travel.cancel(client);
         next();
         targets.clear(); key=null; scanning=whole=false;
+        prefs.automation.release(STORE);
         note=text;
         cache.save();
-        if(view!=null && client.screen==view) view.refresh();
+        if(view!=null && ScreenCompat.current(client)==view) view.refresh();
     }
     boolean cancel() {
         if(loan!=null) { cancelling=true; return false; }
@@ -510,14 +531,28 @@ public final class StoreClient {
         return cache.barrels.values().stream().filter(b->b.warehouse()==warehouse).toList();
     }
     void submit(Stock stock,boolean put,int quantity) {
-        if(busy() || quantity<=0) return;
+        if(busy() || quantity<=0 || !claim()) return;
         start(stock,put,quantity);
     }
     void submitBatch(Map<Stock,Integer> orders) {
         if(busy() || orders.isEmpty()) return;
         orders.forEach((s,n)->{if(n>0) batch.add(Map.entry(s,n));});
         batchTotal=batch.size(); batchDone=0;
-        if(batchTotal>0) startBatchItem();
+        if(batchTotal>0) {
+            if(claim()) startBatchItem();
+            else { batch.clear(); batchTotal=0; }
+        }
+    }
+    private boolean claim() {
+        if(client.level!=level || client.player!=owner || !owner.isAlive() || owner.isSpectator()
+            || owner.containerMenu!=owner.inventoryMenu || !owner.inventoryMenu.getCarried().isEmpty()
+            || ScreenCompat.current(client)!=view || prefs.active("soul")) {
+            note="请先回到玩家视角并关闭其他容器";
+            return false;
+        }
+        if(prefs.automation.acquire(STORE)) return true;
+        note="其他自动化任务正在操作物品";
+        return false;
     }
     private void startBatchItem() {
         var order=batch.remove();
@@ -547,12 +582,7 @@ public final class StoreClient {
         queueLoose(stock,put);
     }
     private void queueLoose(Stock stock,boolean put) {
-        var origin=client.player.blockPosition();
-        cache.barrels.entrySet().stream().filter(e->e.getValue().warehouse()==warehouse)
-            .filter(e->(put?stock.capacity(e.getValue().stacks()):stock.count(e.getValue().stacks()))>0)
-            .sorted(Comparator.<Map.Entry<BlockPos,StoreCache.Barrel>>comparingInt(e->
-                put && stock.count(e.getValue().stacks())==0?1:0).thenComparingDouble(e->origin.distSqr(e.getKey())))
-            .forEach(e->targets.add(e.getKey()));
-        if(targets.isEmpty() && !allowUnpack && batchTotal==0) finish(put?"木桶已满":"没有库存");
+        looseTargets=index().targets(stock,put,client.player.blockPosition());
+        if(!looseTargets.hasNext() && !allowUnpack && batchTotal==0) finish(put?"木桶已满":"没有库存");
     }
 }

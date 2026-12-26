@@ -1,5 +1,7 @@
 package dev.momohub.carpet;
 
+import static dev.momohub.Automation.Task.CARPET;
+
 import dev.momohub.Preferences;
 import net.fabricmc.loader.api.FabricLoader;
 import net.fabricmc.loader.api.SemanticVersion;
@@ -42,9 +44,10 @@ public final class CarpetSession {
                 engine.installPlatform();
             }
             engine.checkWorld();
-            if(!inWorld || (wasRunning && !engine.running())) prefs.carpetActive=false;
+            if(!inWorld || (wasRunning && !engine.running())
+                || (engine.running() && !prefs.automation.owns(CARPET))) prefs.carpetActive=false;
             if(!prefs.carpetActive && engine.running()) engine.stop();
-            if(prefs.carpetActive && !engine.running() && !screenOpen && inWorld) {
+            if(prefs.carpetActive && !engine.running() && !screenOpen && inWorld && prefs.automation.acquire(CARPET)) {
                 engine.start(prefs.carpet);
                 prefs.carpetActive=engine.running();
             }
@@ -53,7 +56,9 @@ public final class CarpetSession {
                 prefs.carpetActive=engine.running();
             }
             wasRunning=engine.running();
+            if(!wasRunning) prefs.automation.release(CARPET);
         } catch(ReflectiveOperationException | RuntimeException | LinkageError ex) {
+            prefs.automation.release(CARPET);
             prefs.carpetActive=false;
             prefs.carpetUnavailable="自动地毯画启动失败，请查看游戏日志";
             if(engine!=null) {

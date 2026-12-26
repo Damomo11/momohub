@@ -1,5 +1,6 @@
 package dev.momohub.players.runtime;
 
+import dev.momohub.platform.ScreenCompat;
 import dev.momohub.players.PlayerOptions;
 import dev.momohub.players.PlayerOptions.Detail;
 import dev.momohub.players.runtime.PlayerDisplay.Anchor;
@@ -32,7 +33,7 @@ final class PlayerLabels {
         var client = Minecraft.getInstance();
         if (client.level == null || client.player == null) return;
         var renderer = client.gameRenderer;
-        var camera = renderer.getMainCamera();
+        var camera = ScreenCompat.camera(renderer);
         if (!camera.isInitialized()) return;
         var origin = camera.position();
         var view = camera.forwardVector();

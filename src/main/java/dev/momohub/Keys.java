@@ -1,5 +1,6 @@
 package dev.momohub;
 
+import dev.momohub.platform.ScreenCompat;
 import static com.mojang.blaze3d.platform.InputConstants.*;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.input.KeyEvent;
@@ -50,7 +51,7 @@ public final class Keys {
     public static void event(long window,int action,KeyEvent event) {
         Minecraft client=Minecraft.getInstance();
         if(prefs==null || action==REPEAT || client.getWindow().handle()!=window) return;
-        if(client.screen!=null || client.player==null || !client.isWindowActive()) { state.clear(); return; }
+        if(ScreenCompat.current(client)!=null || client.player==null || !client.isWindowActive()) { state.clear(); return; }
         String key=name(event.key());
         if(key.isEmpty()) { state.cancelTap(); return; }
         if(action==PRESS) state.press(key,prefs.shortcuts);

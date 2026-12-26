@@ -12,6 +12,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 abstract class StorePacketMixin {
     @Inject(method="handleContainerContent",at=@At("RETURN"))
     private void momohub$barrel(ClientboundContainerSetContentPacket packet,CallbackInfo ci) {
+        dev.momohub.crossbow.runtime.AxShulkersArrowRefill.received(packet.containerId(),packet.items().size());
         StoreClient.received(packet.containerId(),packet.items().size());
     }
 }

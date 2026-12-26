@@ -10,15 +10,13 @@ import net.minecraft.world.item.alchemy.PotionContents;
 import net.minecraft.world.item.enchantment.Enchantments;
 import net.minecraft.world.item.enchantment.ItemEnchantments;
 import java.util.List;
-import net.minecraft.SharedConstants;
+import dev.momohub.TestItems;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.world.phys.Vec3;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.registries.BuiltInRegistries;
-import net.minecraft.data.registries.VanillaRegistries;
 import net.minecraft.network.chat.Component;
-import net.minecraft.server.Bootstrap;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.component.ItemContainerContents;
@@ -29,17 +27,16 @@ import static org.junit.jupiter.api.Assertions.*;
 class VaultAutomationTest {
     private static HolderLookup.Provider registries;
     @BeforeAll static void loadItems() {
-        SharedConstants.tryDetectVersion();
-        Bootstrap.bootStrap();
-        registries=VanillaRegistries.createLookup();
-        BuiltInRegistries.DATA_COMPONENT_INITIALIZERS.build(registries)
-            .forEach(components->components.apply());
+        registries=TestItems.registries();
     }
 
     @Test void catalogueContainsOnlyRegisteredItemsAndAllBlockVariants() {
         var ids=VaultTrash.ROOT.ids();
         assertEquals(ids.size(),ids.stream().distinct().count());
-        for(String id:ids) assertTrue(BuiltInRegistries.ITEM.containsKey(Identifier.tryParse(id)),id);
+        for(String id:ids) {
+            if(id.equals("momohub:other_tipped_arrows")) continue;
+            assertTrue(BuiltInRegistries.ITEM.containsKey(Identifier.tryParse(id)),id);
+        }
         assertFalse(ids.contains("minecraft:heavy_core"));
         assertFalse(ids.contains("minecraft:trial_key"));
         var blocks=VaultTrash.ROOT.children().getLast();
@@ -51,9 +48,9 @@ class VaultAutomationTest {
         assertTrue(ids.contains("minecraft:oxidized_copper"));
     }
 
-    @Test void allSelectedStillProtectsWindBurstAndOtherArrows() {
+    @Test void poisonSelectionStillProtectsWindBurstAndOtherArrows() {
         var options=new VaultOptions();
-        options.setTrashItems(VaultTrash.ROOT.ids());
+        options.setTrashItems(List.of("minecraft:tipped_arrow","minecraft:enchanted_book"));
         var book=new ItemStack(Items.ENCHANTED_BOOK);
         var enchantments=registries.lookupOrThrow(Registries.ENCHANTMENT);
         var stored=new ItemEnchantments.Mutable(ItemEnchantments.EMPTY);
@@ -69,6 +66,36 @@ class VaultAutomationTest {
         for(var poison:List.of(Potions.POISON,Potions.LONG_POISON,Potions.STRONG_POISON)) {
             arrow.set(DataComponents.POTION_CONTENTS,new PotionContents(poison));
             assertTrue(VaultAutomation.disposable(arrow,options));
+        }
+    }
+
+    @Test void otherPotionArrowsHaveTheirOwnSelection() {
+        var options=new VaultOptions();
+        options.setTrashItems(List.of("momohub:other_tipped_arrows"));
+        var arrow=new ItemStack(Items.TIPPED_ARROW);
+        for(var effect:List.of(Potions.SLOWNESS,Potions.LONG_SLOWNESS,Potions.STRONG_SLOWNESS,Potions.HEALING)) {
+            arrow.set(DataComponents.POTION_CONTENTS,new PotionContents(effect));
+            assertTrue(VaultAutomation.disposable(arrow,options));
+        }
+        arrow.set(DataComponents.POTION_CONTENTS,new PotionContents(Potions.POISON));
+        assertFalse(VaultAutomation.disposable(arrow,options));
+        assertFalse(VaultAutomation.disposable(new ItemStack(Items.ARROW),options));
+    }
+
+    @Test void threeDifferentEnchantmentsProtectSelectedDiamondGear() {
+        var options=new VaultOptions();
+        options.setTrashItems(List.of("minecraft:diamond_axe","minecraft:diamond_chestplate","minecraft:iron_axe"));
+        var enchantments=registries.lookupOrThrow(Registries.ENCHANTMENT);
+        for(var item:List.of(Items.DIAMOND_AXE,Items.DIAMOND_CHESTPLATE)) {
+            var stack=new ItemStack(item);
+            var enchants=new ItemEnchantments.Mutable(ItemEnchantments.EMPTY);
+            enchants.set(enchantments.getOrThrow(Enchantments.UNBREAKING),3);
+            enchants.set(enchantments.getOrThrow(Enchantments.MENDING),1);
+            stack.set(DataComponents.ENCHANTMENTS,enchants.toImmutable());
+            assertTrue(VaultAutomation.disposable(stack,options));
+            enchants.set(enchantments.getOrThrow(item==Items.DIAMOND_AXE?Enchantments.EFFICIENCY:Enchantments.PROTECTION),4);
+            stack.set(DataComponents.ENCHANTMENTS,enchants.toImmutable());
+            assertFalse(VaultAutomation.disposable(stack,options));
         }
     }
 

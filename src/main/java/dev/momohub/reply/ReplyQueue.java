@@ -7,6 +7,7 @@ import java.util.function.Consumer;
 
 /** One client-thread queue. Never retain incoming messages or write expanded text to disk. */
 public final class ReplyQueue {
+    private static final int MAX_PENDING=128, MAX_LENGTH=256;
     private record Pending(ReplyRule rule, long at, String text) {}
     private final ArrayDeque<Pending> pending=new ArrayDeque<>();
     private Object connection;
@@ -29,8 +30,12 @@ public final class ReplyQueue {
                 if(value.isEmpty() || value.equals("/") || value.codePoints().anyMatch(Character::isISOControl)) continue;
                 // Captured player text cannot turn a plain reply into a command.
                 if(value.startsWith("/") && !template.stripLeading().startsWith("/")) continue;
-                int count=value.codePointCount(0,value.length());
-                replies.add(count<=256 ? value : value.substring(0,value.offsetByCodePoints(0,256)));
+                // Minecraft counts UTF-16 units. Do not split a supplementary character.
+                if(value.length()>MAX_LENGTH) {
+                    int end=Character.isHighSurrogate(value.charAt(MAX_LENGTH-1))?MAX_LENGTH-1:MAX_LENGTH;
+                    value=value.substring(0,end);
+                }
+                replies.add(value);
             }
             return replies;
         } catch(IllegalArgumentException | StackOverflowError invalid) { return List.of(); }
@@ -38,7 +43,7 @@ public final class ReplyQueue {
 
     public void accept(Object session,ReplyOptions options,List<String> buttons,String message,long now) {
         if(session!=connection) { clear(); connection=session; }
-        if(session==null || now<nextTrigger || pending.size()>=128) return;
+        if(session==null || now<nextTrigger || pending.size()>=MAX_PENDING) return;
         for (var mode:List.of(RuleMatchMode.BUTTON_COMMAND,RuleMatchMode.MESSAGE)) {
             var inputs=mode==RuleMatchMode.MESSAGE ? List.of(message) : buttons;
             for (var rule:options.rules) {
@@ -49,6 +54,7 @@ public final class ReplyQueue {
                     nextTrigger=now+300;
                     long at=now+options.replyDelayMs;
                     for (String line:lines) {
+                        if(pending.size()>=MAX_PENDING) break;
                         pending.add(new Pending(rule,at,line));
                         at+=350;
                     }

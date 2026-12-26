@@ -1,5 +1,6 @@
 package dev.momohub.ghast.runtime;
 
+import dev.momohub.platform.ScreenCompat;
 import dev.momohub.Preferences;
 import dev.momohub.ghast.DismountWindow;
 import dev.momohub.ghast.DoubleTapDismountDetector;
@@ -69,7 +70,7 @@ public final class FlightClient {
     }
 
     private static boolean blocked(Minecraft client) {
-        return !client.isWindowActive() || client.screen != null;
+        return !client.isWindowActive() || ScreenCompat.current(client) != null;
     }
 
     private static void track(Minecraft client, HappyGhast g) {

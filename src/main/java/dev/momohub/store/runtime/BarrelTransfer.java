@@ -1,8 +1,8 @@
 package dev.momohub.store.runtime;
 
+import dev.momohub.platform.InventoryCompat;
 import net.minecraft.client.Minecraft;
 import net.minecraft.world.inventory.AbstractContainerMenu;
-import net.minecraft.world.inventory.ContainerInput;
 
 /** One source per tick. A partial stack always returns its remainder to the source within this tick. */
 final class BarrelTransfer {
@@ -18,7 +18,7 @@ final class BarrelTransfer {
         this.deposit=deposit;
     }
     private void pick(int slot,int button) {
-        client.gameMode.handleContainerInput(menu.containerId,slot,button,ContainerInput.PICKUP,client.player);
+        InventoryCompat.pickup(client.gameMode,menu.containerId,slot,button,client.player);
     }
 
     int move(int limit) {

@@ -1,5 +1,6 @@
 package dev.momohub.trade.runtime;
 
+import dev.momohub.platform.InventoryCompat;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.MultiPlayerGameMode;
 import net.minecraft.client.player.LocalPlayer;
@@ -7,7 +8,6 @@ import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 
 import net.minecraft.world.entity.player.Inventory;
-import net.minecraft.world.inventory.ContainerInput;
 import net.minecraft.world.inventory.MerchantMenu;
 
 public final class InventoryDropper {
@@ -30,7 +30,7 @@ public final class InventoryDropper {
             for(int n=stack.getCount()-1;n>0 && player.containerMenu==menu;n--) {
                 ItemStack current=inv.getItem(i);
                 if(current.getItem()!=item || current.getCount()<=1) break;
-                gameMode.handleContainerInput(menu.containerId,slot,0,ContainerInput.THROW,player);
+                InventoryCompat.drop(gameMode,menu.containerId,slot,0,player);
             }
         }
     }

@@ -12,6 +12,6 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 abstract class MerchantOffersMixin {
     @Inject(method = "handleMerchantOffers", at = @At("RETURN"))
     private void momohub$offers(ClientboundMerchantOffersPacket packet, CallbackInfo ci) {
-        TradeClient.onMerchantOffersUpdated();
+        TradeClient.onMerchantOffersUpdated(packet.getContainerId());
     }
 }

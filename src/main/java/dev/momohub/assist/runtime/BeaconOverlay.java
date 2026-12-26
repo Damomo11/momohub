@@ -1,5 +1,6 @@
 package dev.momohub.assist.runtime;
 
+import dev.momohub.platform.ScreenCompat;
 import dev.momohub.assist.BeaconPlan;
 import dev.momohub.vault.runtime.VaultClient;
 import net.minecraft.client.Minecraft;
@@ -11,9 +12,9 @@ import org.joml.Vector3f;
 
 record BeaconOverlay(GuiGraphicsExtractor g,GameRenderer renderer,Vec3 eye,Vector3f forward) {
     static void draw(Minecraft client,GuiGraphicsExtractor g,BeaconBuild plan,boolean active) {
-        if(client.options.hideGui || client.screen!=null || client.level!=plan.world) return;
+        if(ScreenCompat.hidden(client) || ScreenCompat.current(client)!=null || client.level!=plan.world) return;
         var renderer=client.gameRenderer;
-        var camera=renderer.getMainCamera();
+        var camera=ScreenCompat.camera(renderer);
         if(!camera.isInitialized()) return;
         var overlay=new BeaconOverlay(g,renderer,camera.position(),new Vector3f(camera.forwardVector()));
         for(int y=0;y<=BeaconPlan.LEVELS;y++) {

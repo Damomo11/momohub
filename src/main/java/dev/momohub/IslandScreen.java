@@ -1,5 +1,6 @@
 package dev.momohub;
 
+import dev.momohub.platform.ScreenCompat;
 import dev.momohub.ui.HubScreen;
 import dev.momohub.ui.IslandArt;
 import dev.momohub.plugin.*;
@@ -42,12 +43,12 @@ public final class IslandScreen extends Screen {
         plugins=manager;
         HudElementRegistry.addLast(ID,(g,delta)->{
             var client=Minecraft.getInstance();
-            if(client.screen==null || client.screen instanceof ChatScreen) draw(g,client,false);
+            if(ScreenCompat.current(client)==null || ScreenCompat.current(client) instanceof ChatScreen) draw(g,client,false);
         });
         ScreenEvents.AFTER_INIT.register((client,screen,w,h)->{
             if(screen instanceof ChatScreen) ScreenMouseEvents.allowMouseClick(screen).register((view,e)->{
                 if(visible() && e.button()==MOUSE_BUTTON_LEFT && e.x()>=left && e.x()<=left+WIDTH*scale && e.y()>=5 && e.y()<=5+HEADER*scale) {
-                    client.setScreen(new IslandScreen());
+                    ScreenCompat.set(client,new IslandScreen());
                     return false;
                 }
                 return true;
@@ -74,9 +75,9 @@ public final class IslandScreen extends Screen {
         data.position(host,client.level.dimension().identifier().toString(),client.player.getX(),client.player.getZ());
         var nav=data.tracking();
         if(open && nav!=null && !nav.stops().isEmpty()) {
-            nav.island(true);client.setScreen(new IslandScreen());
+            nav.island(true);ScreenCompat.set(client,new IslandScreen());
         }
-        if(!visible() && client.screen instanceof IslandScreen) client.setScreen(null);
+        if(!visible() && ScreenCompat.current(client) instanceof IslandScreen) ScreenCompat.set(client,null);
         if(!visible() && texture!=null) {
             if(closing==0) closing=System.nanoTime();
             if(System.nanoTime()-closing>250000000L) release(client);

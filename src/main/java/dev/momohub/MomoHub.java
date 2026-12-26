@@ -1,5 +1,6 @@
 package dev.momohub;
 
+import dev.momohub.platform.ScreenCompat;
 import dev.momohub.ghast.runtime.FlightClient;
 import dev.momohub.trade.runtime.TradeClient;
 import dev.momohub.vault.runtime.VaultClient;
@@ -36,6 +37,9 @@ public final class MomoHub implements ClientModInitializer {
         dev.momohub.plugin.Plugins.setLive(settings.plugins);
         IslandScreen.register(settings.plugins);
         net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientLifecycleEvents.CLIENT_STOPPING.register(c->settings.plugins.close());
+        ClientTickEvents.START_CLIENT_TICK.register(c->
+            settings.automation.beginTick(c.level,c.player!=null && c.player.isAlive()?c.player:null));
+        ClientPlayConnectionEvents.DISCONNECT.register((handler,c)->settings.automation.reset());
         ReplyClient.configure(settings);
         AxShulkersArrowRefill.configure(settings);
         String game=loader.getModContainer("minecraft").orElseThrow().getMetadata().getVersion().getFriendlyString();
@@ -61,13 +65,13 @@ public final class MomoHub implements ClientModInitializer {
         ClientCommandRegistrationCallback.EVENT.register((dispatcher,context)->register(dispatcher,()->requested=true));
         ClientPlayConnectionEvents.JOIN.register((handler,sender,client)->settings.plugins.syncOnJoin());
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
-            boolean playing=client.screen==null && client.player!=null && client.isWindowActive();
+            boolean playing=ScreenCompat.current(client)==null && client.player!=null && client.isWindowActive();
             var hits=Keys.pressed(client,settings,playing);
             IslandScreen.tick(client,settings.plugins,hits.contains("island"));
             if(playing) {
                 int pluginUpdates=settings.plugins.takeUpdateNotice();
                 if(pluginUpdates>0 && settings.feedback)
-                    client.gui.setOverlayMessage(Component.literal("MomoHub · "+pluginUpdates+" 个插件可更新"),false);
+                    ScreenCompat.overlay(client,Component.literal("MomoHub · "+pluginUpdates+" 个插件可更新"),false);
             }
             if(settings.camera!=null) {
                 boolean inWorld=client.level!=null && client.player!=null && client.player.isAlive();
@@ -77,7 +81,7 @@ public final class MomoHub implements ClientModInitializer {
             }
             if(requested || hits.contains("hub")) {
                 requested=false;
-                if(client.player!=null) client.setScreen(screen(null));
+                if(client.player!=null) ScreenCompat.set(client,screen(null));
                 return;
             }
             for(String hit:hits) if(hit.startsWith("plugin.")) {
@@ -86,14 +90,14 @@ public final class MomoHub implements ClientModInitializer {
                 if(definition==null) continue;
                 if(definition.groups().isEmpty()) {
                     settings.plugins.bind(id,!settings.plugins.enabled(id));
-                    if(settings.feedback) client.gui.setOverlayMessage(Component.literal(definition.name()+
+                    if(settings.feedback) ScreenCompat.overlay(client,Component.literal(definition.name()+
                         (settings.plugins.enabled(id)?" 已启用":" 已关闭")),false);
                 } else {
                     if(!settings.plugins.enabled(id)) settings.plugins.bind(id,true);
                     if(settings.plugins.enabled(id)) {
                         var view=(HubScreen)screen(null);
                         view.openPlugin(id);
-                        client.setScreen(view);
+                        ScreenCompat.set(client,view);
                         return;
                     }
                 }
@@ -102,11 +106,11 @@ public final class MomoHub implements ClientModInitializer {
                 boolean on=settings.toggle(id);
                 boolean saved=settings.save();
                 String unavailable=settings.unavailable(id);
-                if(settings.feedback || !saved) client.gui.setOverlayMessage(Component.literal(
+                if(settings.feedback || !saved) ScreenCompat.overlay(client,Component.literal(
                     !saved?"MomoHub · 设置保存失败":unavailable!=null?unavailable:
                     "MomoHub · "+f.name()+(on?" 已开启":" 已关闭")+(f.preview()?"（预览）":"")),false);
             }
-            carpet.tick(client.level!=null && client.player!=null && client.gameMode!=null,client.screen!=null);
+            carpet.tick(client.level!=null && client.player!=null && client.player.isAlive() && client.gameMode!=null,ScreenCompat.current(client)!=null);
         });
     }
 

@@ -1,5 +1,6 @@
 package dev.momohub.vault.runtime;
 
+import dev.momohub.platform.ScreenCompat;
 import dev.momohub.Preferences;
 import dev.momohub.vault.VaultColors;
 import dev.momohub.vault.VaultGeometry;
@@ -79,8 +80,9 @@ public final class VaultClient {
         prefs = preferences;
         prefs.calculateVaultPath=VaultClient::calculatePath;
         prefs.clearVaultPath=VaultClient::clearPath;
-        storage = new VaultStorage(FabricLoader.getInstance().getConfigDir().resolve("momohub-vaults.json"));
+        storage = VaultStorage.deferred(FabricLoader.getInstance().getConfigDir().resolve("momohub-vaults.json"));
         storage.load();
+        net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientLifecycleEvents.CLIENT_STOPPING.register(c->storage.close());
         worldChanged(null);
         refreshTicks = REFRESH_CHECK_TICKS;
         if (registered) return;
@@ -106,6 +108,7 @@ public final class VaultClient {
         loaded.clear();
         clearPath();
         automation.reset();
+        prefs.automation.release(dev.momohub.Automation.Task.VAULT);
         if(world!=null) {
             server=serverKey(Minecraft.getInstance());
             dimension=dimensionKey(world);
@@ -133,7 +136,7 @@ public final class VaultClient {
             refreshTicks=REFRESH_CHECK_TICKS;
             storage.applyRefresh(options(),server,dimension,System.currentTimeMillis());
         }
-        automation.tick(client,enabled() && !prefs.active("soul"),options(),loaded.values(),storage);
+        automation.tick(client,enabled() && !prefs.active("soul"),options(),loaded.values(),storage,prefs.automation);
     }
 
     private static void stopSearch() {
@@ -153,7 +156,7 @@ public final class VaultClient {
         clearPath();
         var cameraEntity=client.getCameraEntity();
         if(!enabled() || client.player==null || cameraEntity==null || indexedWorld!=client.level) {
-            client.gui.setOverlayMessage(Component.literal(
+            ScreenCompat.overlay(client,Component.literal(
                 !enabled()?"请先开启宝库追踪":"请先进入世界"),false);
             return;
         }
@@ -165,7 +168,7 @@ public final class VaultClient {
             .filter(target->showTarget(target,config))
             .map(Tracked::key).toList();
         if(stops.isEmpty()) {
-            client.gui.setOverlayMessage(Component.literal("水平半径 "+radius+" 格内没有符合条件的已加载宝库"),false);
+            ScreenCompat.overlay(client,Component.literal("水平半径 "+radius+" 格内没有符合条件的已加载宝库"),false);
             return;
         }
         routeOrigin=pos;
@@ -186,7 +189,7 @@ public final class VaultClient {
             return;
         }
         if(optimal) stopSearch();
-        client.gui.setOverlayMessage(Component.literal("宝库路径 · "+route.size()+" 个 · "+
+        ScreenCompat.overlay(client,Component.literal("宝库路径 · "+route.size()+" 个 · "+
             (optimal?"已求得最短路径":"正在优化，右键宝库锁定顺序")),false);
     }
 
@@ -217,7 +220,7 @@ public final class VaultClient {
         if (client.player == null || client.level == null || !enabled() || (loaded.isEmpty() && route.isEmpty())) return;
         VaultOptions config = options();
         GameRenderer renderer = client.gameRenderer;
-        Camera camera = renderer.getMainCamera();
+        Camera camera = ScreenCompat.camera(renderer);
         if (!camera.isInitialized()) return;
         Vec3 cameraPos = camera.position();
         Vector3f forward = new Vector3f(camera.forwardVector());
@@ -358,7 +361,8 @@ public final class VaultClient {
 
     private static String serverKey(Minecraft client) {
         if (client == null) return "unknown";
-        if (client.hasSingleplayerServer()) return "singleplayer";
+        var local=client.getSingleplayerServer();
+        if(local!=null) return VaultKey.localWorld(local.getWorldPath(net.minecraft.world.level.storage.LevelResource.ROOT));
         ServerData info = client.getCurrentServer();
         if (info != null && info.ip != null && !info.ip.isBlank()) return info.ip;
         return "unknown";

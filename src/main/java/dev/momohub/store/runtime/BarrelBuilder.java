@@ -1,5 +1,9 @@
 package dev.momohub.store.runtime;
 
+import dev.momohub.platform.ScreenCompat;
+import dev.momohub.platform.InventoryCompat;
+import static dev.momohub.Automation.Task.BUILDER;
+
 import dev.momohub.Preferences;
 import dev.momohub.store.RingPlan;
 import java.util.*;
@@ -12,7 +16,6 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.network.protocol.game.ServerboundSetCarriedItemPacket;
 import net.minecraft.network.protocol.game.ServerboundUseItemOnPacket;
 import net.minecraft.world.InteractionHand;
-import net.minecraft.world.inventory.ContainerInput;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.phys.*;
@@ -21,6 +24,8 @@ import net.minecraft.world.phys.*;
 final class BarrelBuilder {
     private static BarrelBuilder active;
     private final Minecraft client;
+    private final net.minecraft.client.player.LocalPlayer owner;
+    private final Preferences prefs;
     private final ClientLevel level;
     private final Vec3 eye,feet;
     private final BlockPos origin;
@@ -43,24 +48,31 @@ final class BarrelBuilder {
             String.format(Locale.ROOT,"%.2f 格",client.player.blockInteractionRange());
         prefs.storePlan=()->{
             if(client.player==null || client.level==null) return "进入世界后计算";
-            var demo=new BarrelBuilder(client,prefs.store.probeLimit);
+            var demo=new BarrelBuilder(client,prefs);
             return "最多约 "+demo.ring.size()+" 个木桶";
         };
         prefs.buildStore=()->{
             if(client.level==null || client.player==null || client.gameMode==null || active!=null
                 || prefs.active("soul") || client.player.isSpectator() || client.player.isPassenger()
                 || client.player.containerMenu!=client.player.inventoryMenu) {
-                client.gui.setOverlayMessage(Component.literal("请先回到玩家视角"),false);
+                ScreenCompat.overlay(client,Component.literal("请先回到玩家视角"),false);
                 return;
             }
-            active=new BarrelBuilder(client,prefs.store.probeLimit);
-            client.setScreen(null);
+            if(!client.player.isAlive() || !client.player.inventoryMenu.getCarried().isEmpty()
+                || !prefs.automation.acquire(BUILDER)) {
+                ScreenCompat.overlay(client,Component.literal("请先结束其他操作"),false);
+                return;
+            }
+            active=new BarrelBuilder(client,prefs);
+            ScreenCompat.set(client,null);
         };
         ClientTickEvents.END_CLIENT_TICK.register(mc->{
             if(active!=null) active.step();
         });
     }
-    private BarrelBuilder(Minecraft client,int ceiling) {
+    private BarrelBuilder(Minecraft client,Preferences prefs) {
+        this.prefs=prefs;
+        owner=client.player;
         this.client=client;
         level=client.level;
         eye=client.player.getEyePosition(); feet=client.player.position();
@@ -69,7 +81,7 @@ final class BarrelBuilder {
         previous=client.player.getInventory().getSelectedSlot();
         horizontal=alongX?eye.x-origin.getX():eye.z-origin.getZ();
         vertical=eye.y-origin.getY();
-        range=ceiling;
+        range=prefs.store.probeLimit;
         plan();
     }
     private void plan() {
@@ -97,7 +109,7 @@ final class BarrelBuilder {
     }
     private void swap(int slot) {
         var menu=client.player.inventoryMenu;
-        client.gameMode.handleContainerInput(menu.containerId,slot,previous,ContainerInput.SWAP,client.player);
+        InventoryCompat.swap(client.gameMode,menu.containerId,slot,previous,client.player);
     }
     private void restore() {
         if(swapped>=0 && client.player.containerMenu==client.player.inventoryMenu) {
@@ -121,11 +133,13 @@ final class BarrelBuilder {
         return false;
     }
     private void message(String text) {
-        client.gui.setOverlayMessage(Component.literal("木桶试放 · "+text),false);
+        ScreenCompat.overlay(client,Component.literal("木桶试放 · "+text),false);
     }
     private void end(String reason) {
         active=null;
-        if(client.player!=null && client.level==level) {
+        boolean owned=prefs.automation.owns(BUILDER);
+        prefs.automation.release(BUILDER);
+        if(owned && owner==client.player && owner.isAlive() && client.level==level && client.gameMode!=null) {
             restore(); select(previous);
             message(reason);
             var message=Component.literal("木桶试放 · "+reason);
@@ -134,8 +148,8 @@ final class BarrelBuilder {
     }
     private void step() {
         var player=client.player;
-        if(player==null || client.level!=level || client.gameMode==null || !player.isAlive()
-            || client.screen!=null || player.isPassenger() || player.containerMenu!=player.inventoryMenu
+        if(player!=owner || !prefs.automation.owns(BUILDER) || prefs.active("soul") || client.level!=level || client.gameMode==null || !player.isAlive()
+            || ScreenCompat.current(client)!=null || player.isPassenger() || player.containerMenu!=player.inventoryMenu
             || !player.inventoryMenu.getCarried().isEmpty() || player.position().distanceToSqr(feet)>.04) {
             end("已停止 · 新放置 "+placed+" 个"); return;
         }

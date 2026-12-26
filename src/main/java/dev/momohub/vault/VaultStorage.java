@@ -13,22 +13,43 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.concurrent.Executors;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.ScheduledFuture;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 
 /** Stores right-clicked (opened) vaults and expires them according to 宝库追踪 refresh settings. */
-public final class VaultStorage {
+public final class VaultStorage implements AutoCloseable {
     private static final Logger LOG = Logger.getLogger("MomoHub");
     private static final Gson JSON = new GsonBuilder().setPrettyPrinting().create();
 
     private final Path file;
     private final Map<VaultKey, VaultRecord> records = new HashMap<>();
 
+    private final ScheduledExecutorService writer;
+    private final Object writeLock;
+    private ScheduledFuture<?> scheduled;
+    private boolean dirty, closed;
+
     public VaultStorage(Path file) {
-        this.file = file;
+        this(file,null);
     }
 
-    public void load() {
+    private VaultStorage(Path file,ScheduledExecutorService writer) {
+        this.file=file;
+        this.writer=writer;
+        // Synchronous callers already hold this monitor while changing the records.
+        writeLock=writer==null?this:new Object();
+    }
+
+    public static VaultStorage deferred(Path file) {
+        return new VaultStorage(file,Executors.newSingleThreadScheduledExecutor(
+            Thread.ofPlatform().daemon().name("MomoHub vault saves").factory()));
+    }
+
+    public synchronized void load() {
         records.clear();
         if (!Files.exists(file)) return;
         try {
@@ -40,17 +61,55 @@ public final class VaultStorage {
                     records.put(record.key(), record);
                 } else dropped = true;
             }
-            if (dropped) save();
+            if (dropped) changed();
         } catch (IOException | RuntimeException ex) {
             LOG.log(Level.WARNING, "Failed to load vault records", ex);
         }
     }
 
-    public boolean save() {
+    // Coalesce bursts without postponing a write indefinitely during continuous play.
+    private void changed() {
+        dirty=true;
+        if(writer==null) { save(); return; }
+        if(scheduled!=null || closed) return;
+        scheduled=writer.schedule(()->{
+            synchronized(this) { scheduled=null; }
+            write(false);
+        },500,TimeUnit.MILLISECONDS);
+    }
+
+    public boolean save() { return write(true); }
+
+    private boolean write(boolean force) {
+        synchronized(writeLock) {
+            StorageFile out=new StorageFile();
+            synchronized(this) {
+                if(!dirty && !force) return true;
+                // Records are replaced, never mutated after publication.
+                out.records=new ArrayList<>(records.values());
+                dirty=false;
+            }
+            if(persist(out)) return true;
+            synchronized(this) { dirty=true; }
+            return false;
+        }
+    }
+
+    @Override public void close() {
+        if(writer==null) return;
+        synchronized(this) {
+            if(closed) return;
+            closed=true;
+            if(scheduled!=null) scheduled.cancel(false);
+        }
+        // Let an in-flight snapshot finish before flushing newer changes.
+        writer.close();
+        write(false);
+    }
+
+    private boolean persist(StorageFile out) {
         try {
             if (file.getParent() != null) Files.createDirectories(file.getParent());
-            StorageFile out = new StorageFile();
-            out.records = new ArrayList<>(records.values());
             Path tmp = file.resolveSibling(file.getFileName() + ".tmp");
             Files.writeString(tmp, JSON.toJson(out));
             Files.move(tmp, file, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
@@ -61,10 +120,11 @@ public final class VaultStorage {
         }
     }
 
-    public void exclude(VaultKey key, long nowMillis) {
-        VaultRecord record = records.computeIfAbsent(key, VaultRecord::new);
+    public synchronized void exclude(VaultKey key, long nowMillis) {
+        VaultRecord record = new VaultRecord(key);
         record.excludedAtMillis = nowMillis;
-        save();
+        records.put(key,record);
+        changed();
     }
 
     public boolean isExcluded(VaultKey key) {
@@ -84,14 +144,14 @@ public final class VaultStorage {
         return applyRefresh(options, server, dimension, nowMillis, ZoneId.systemDefault());
     }
 
-    public boolean applyRefresh(VaultOptions options, String server, String dimension,
+    public synchronized boolean applyRefresh(VaultOptions options, String server, String dimension,
                                 long nowMillis, ZoneId zone) {
         if (options == null || !options.refreshEnabled) return false;
         boolean changed = records.values().removeIf(record ->
             record.excluded()
                 && refreshApplies(options.refreshScope, record, server, dimension)
                 && isExpired(options, record.excludedAtMillis, nowMillis, zone));
-        if (changed) save();
+        if (changed) changed();
         return changed;
     }
 

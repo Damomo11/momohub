@@ -78,6 +78,39 @@ class VaultStorageTest {
         assertTrue(storage.isExcluded(key));
     }
 
+    @Test void localWorldIdentityIsStableAndDoesNotReuseAmbiguousRecords() {
+        String a=VaultKey.localWorld(dir.resolve("A"));
+        assertEquals(a,VaultKey.localWorld(dir.resolve("A/./")));
+        assertNotEquals("singleplayer",a);
+        assertNotEquals(a,VaultKey.localWorld(dir.resolve("B")));
+        assertNotEquals(a,VaultKey.localWorld(dir.resolve("other/A")));
+    }
+
+    @Test void deferredWritesFlushLatestStateAndKeepLegacyRecords() {
+        var file=dir.resolve("async.json");
+        var old=new VaultKey("singleplayer","overworld",10,20,30);
+        var first=new VaultStorage(file);
+        first.exclude(old,100);
+        var a=new VaultKey("local:A","overworld",10,20,30);
+        var b=new VaultKey("local:B","overworld",10,20,30);
+        try(var storage=VaultStorage.deferred(file)) {
+            storage.load();
+            assertFalse(storage.isExcluded(a));
+            for(int i=1;i<=200;i++) storage.exclude(a,i);
+            storage.exclude(b,1);
+            var config=new VaultOptions();
+            config.refreshEnabled=true;
+            config.refreshCooldownSeconds=60;
+            storage.applyRefresh(config,"local:B","overworld",60002);
+        }
+        var reload=new VaultStorage(file);
+        reload.load();
+        assertTrue(reload.isExcluded(old));
+        assertTrue(reload.isExcluded(a));
+        assertFalse(reload.isExcluded(b));
+        assertEquals(200,reload.records().stream().filter(r->r.key().equals(a)).findFirst().orElseThrow().excludedAtMillis);
+    }
+
     @Test void dailyResetExpiresRecordsBeforeCutoff() {
         var zone = ZoneId.of("Asia/Shanghai");
         var options = new VaultOptions();
@@ -103,5 +136,18 @@ class VaultStorageTest {
         assertFalse(VaultStorage.refreshApplies(VaultOptions.RefreshScope.SERVER_ALL_DIMENSIONS, record, "t", "d"));
         assertTrue(VaultStorage.refreshApplies(VaultOptions.RefreshScope.GLOBAL, record, "t", "other"));
         assertFalse(VaultStorage.refreshApplies(null, record, "s", "d"));
+    }
+
+    @Test void backgroundSavePublishesACompleteFileBeforeShutdown() throws Exception {
+        var file=dir.resolve("background.json");
+        var key=new VaultKey("local:test","overworld",1,2,3);
+        try(var storage=VaultStorage.deferred(file)) {
+            storage.exclude(key,123);
+            long deadline=System.nanoTime()+java.util.concurrent.TimeUnit.SECONDS.toNanos(5);
+            while(!java.nio.file.Files.exists(file) && System.nanoTime()<deadline) Thread.sleep(20);
+            var loaded=new VaultStorage(file);
+            loaded.load();
+            assertTrue(loaded.isExcluded(key));
+        }
     }
 }
