@@ -37,6 +37,14 @@ public final class AccountScreen extends HubScreen implements AccountPanel.Actio
         });
     }
 
+    @Override public void useOffline(dev.momohub.account.AccountStore.Profile profile) {
+        if (job != null || reconnect != null || minecraft.level != null || minecraft.getConnection() != null) return;
+        var session = ClientSession.offline(minecraft, profile);
+        ((ClientSession.Target) minecraft).momohub$install(session);
+        Accounts.offlineUser = session.user();
+        panel.completed(profile.id(), profile.name(), null);
+    }
+
     @Override public void cancel() {
         if (job != null) job.cancel();
         job = null;

@@ -98,6 +98,7 @@ subprojects { variant ->
                     .replace('com.mojang.authlib.yggdrasil.ProfileResult','com.mojang.authlib.services.ProfileResult')
                     .replace('com.mojang.authlib.yggdrasil.YggdrasilAuthenticationService','com.mojang.authlib.services.MinecraftServicesDiscoveryService')
                     .replace('new YggdrasilAuthenticationService(', 'MinecraftServicesDiscoveryService.create(')
+                    .replace('YggdrasilAuthenticationService.createOffline(', 'MinecraftServicesDiscoveryService.createOffline(')
                     .replace('YggdrasilAuthenticationService authentication','MinecraftServicesDiscoveryService authentication')
                     .replace('ItemInHandRenderer', 'FirstPersonHandsAndItemsRenderer')
                     .replace('isKeyDown(client.getWindow(),','isKeyDown(')

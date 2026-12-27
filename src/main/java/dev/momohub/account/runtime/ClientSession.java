@@ -1,9 +1,11 @@
 package dev.momohub.account.runtime;
 
 import com.mojang.authlib.minecraft.UserApiService;
+import com.mojang.authlib.GameProfile;
 import com.mojang.authlib.yggdrasil.ProfileResult;
 import com.mojang.authlib.yggdrasil.YggdrasilAuthenticationService;
 import dev.momohub.account.MicrosoftLogin;
+import dev.momohub.account.AccountStore;
 import java.util.Optional;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.User;
@@ -13,6 +15,14 @@ public record ClientSession(User user, YggdrasilAuthenticationService authentica
                             UserApiService.UserProperties properties, ProfileResult profile) {
     public interface Target {
         void momohub$install(ClientSession session);
+    }
+
+    static ClientSession offline(Minecraft client, AccountStore.Profile account) {
+        if (!account.offline()) throw new IllegalArgumentException("Expected an offline account");
+        var auth = YggdrasilAuthenticationService.createOffline(client.getProxy());
+        var user = new User(account.name(), account.id(), "", Optional.empty(), Optional.empty());
+        return new ClientSession(user, auth, UserApiService.OFFLINE,
+            UserApiService.OFFLINE_PROPERTIES, new ProfileResult(new GameProfile(account.id(), account.name())));
     }
 
     static ClientSession prepare(Minecraft client, MicrosoftLogin.Session login) throws Exception {

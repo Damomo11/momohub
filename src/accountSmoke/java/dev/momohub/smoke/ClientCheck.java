@@ -4,6 +4,7 @@ import dev.momohub.account.runtime.*;
 import java.io.File;
 import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
+import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.client.Screenshot;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.screens.*;
@@ -30,55 +31,72 @@ public final class ClientCheck implements ClientModInitializer {
                     list = new JoinMultiplayerScreen(client.screen);
                     client.setScreen(list);
                 }
-                case 18 -> press(list, "MomoHub · 账号");
+                case 16 -> {
+                    if (Boolean.getBoolean("momohub.checkServerHeader")) {
+                        checkHeader(list);
+                        resize(list, list.width - 95);
+                        checkHeader(list);
+                        resize(list, list.width + 95);
+                        checkHeader(list);
+                    }
+                }
+                case 17 -> {
+                    if (Boolean.getBoolean("momohub.checkServerHeader")) {
+                        Screenshot.grab(new File("."), "server-header.png", client.getMainRenderTarget(), 1, msg -> {});
+                    }
+                }
+                case 18 -> press(list, "账号管理");
                 case 24 -> {
                     if (!(client.screen instanceof AccountScreen)) throw new AssertionError("Account picker");
                     Screenshot.grab(new File("."), "accounts.png", client.getMainRenderTarget(), 1, msg -> {});
+                    if (Boolean.getBoolean("momohub.checkServerHeader")) {
+                        client.screen.onClose();
+                        checkHeader(list);
+                        System.out.println("MomoHub server header verified after resizing and reopening");
+                        // The layout check closed the account panel. Continue with a synthetic disconnect.
+                        installTestProfile(client);
+                        ticks = 69;
+                    }
                 }
                 case 25 -> clickPanel(client.screen, 655, 114);
-                case 28 -> {
+                case 40 -> clickPanel(client.screen, 690, 388);
+                case 55 -> {
                     Screenshot.grab(new File("."), "account-add.png", client.getMainRenderTarget(), 1, msg -> {});
-                    client.screen.keyPressed(new net.minecraft.client.input.KeyEvent(
-                        com.mojang.blaze3d.platform.InputConstants.KEY_ESCAPE, 0, 0));
+                    var text="MomoLocal";
+                    for(int cp : text.codePoints().toArray())
+                        client.screen.charTyped(new net.minecraft.client.input.CharacterEvent(cp));
+                    clickPanel(client.screen, 650, 444);
                 }
-                case 29 -> {
-                    if (!(client.screen instanceof AccountScreen)) throw new AssertionError("Add dialog");
+                case 60 -> {
+                    if (!(client.screen instanceof AccountScreen) || !client.getUser().getName().equals("MomoLocal"))
+                        throw new AssertionError("Offline account not installed");
                 }
-                case 30 -> client.screen.onClose();
-                case 34, 50 -> {
+                case 65 -> client.screen.onClose();
+                case 102 -> installTestProfile(client);
+                case 70, 108 -> {
                     if (client.screen != list) throw new AssertionError("Return to list");
                     var server = new ServerData("test", "localhost", ServerData.Type.OTHER);
                     Accounts.connecting(client, ServerAddress.parseString(server.ip), server, false);
-                    Component reason = ticks == 34 ? Component.literal("Disconnected") :
+                    Component reason = ticks == 70 ? Component.literal("Disconnected") :
                         Component.translatable("disconnect.loginFailedInfo",
                             Component.translatable("disconnect.loginFailedInfo.invalidSession"));
                     client.setScreen(new DisconnectedScreen(list, Component.literal("Test"), reason));
                 }
-                case 40 -> {
+                case 80 -> {
                     button(client.screen, "自动重连");
                     Screenshot.grab(new File("."), "reconnect.png", client.getMainRenderTarget(), 1, msg -> {});
                 }
-                case 44 -> press(client.screen, "点击取消");
-                case 47 -> {
+                case 88 -> press(client.screen, "点击取消");
+                case 96 -> {
                     if (button(client.screen, "已取消").active) throw new AssertionError("Cancel");
                     client.setScreen(list);
                 }
-                case 54 -> press(client.screen, "授权后重连");
-                case 59 -> {
+                case 120 -> press(client.screen, "授权后重连");
+                case 132 -> {
                     if (!(client.screen instanceof AccountScreen)) throw new AssertionError("Reauthorization");
-                    var id = java.util.UUID.randomUUID();
-                    var user = new net.minecraft.client.User("TestProfile", id, "0",
-                        java.util.Optional.empty(), java.util.Optional.empty());
-                    var api = com.mojang.authlib.minecraft.UserApiService.OFFLINE;
-                    var profile = new com.mojang.authlib.yggdrasil.ProfileResult(
-                        new com.mojang.authlib.GameProfile(id, user.getName()));
-                    var auth = com.mojang.authlib.yggdrasil.YggdrasilAuthenticationService.createOffline(client.getProxy());
-                    var session = new ClientSession(user, auth, api,
-                        com.mojang.authlib.minecraft.UserApiService.OFFLINE_PROPERTIES, profile);
-                    ((ClientSession.Target) client).momohub$install(session);
-                    if (client.getUser() != user || !client.getGameProfile().id().equals(id))
-                        throw new AssertionError("Profile was not replaced");
-                    System.out.println("MomoHub account picker, session switch, cancellation and invalid-session fallback verified");
+                    System.out.println(Boolean.getBoolean("momohub.checkServerHeader")
+                        ? "MomoHub cancellation and invalid-session fallback verified with Meteor and TSLHub"
+                        : "MomoHub account picker, offline switch, cancellation and invalid-session fallback verified");
                     client.setScreen(list);
                     startLoopback(client);
                 }
@@ -95,11 +113,47 @@ public final class ClientCheck implements ClientModInitializer {
         });
     }
 
+    private static void checkHeader(Screen screen) {
+        if (!FabricLoader.getInstance().isModLoaded("flight_console")
+                || !FabricLoader.getInstance().isModLoaded("meteor-client"))
+            throw new AssertionError("Missing header compatibility fixtures");
+        var widgets = screen.children().stream()
+            .filter(net.minecraft.client.gui.components.AbstractWidget.class::isInstance)
+            .map(net.minecraft.client.gui.components.AbstractWidget.class::cast).toList();
+        var accounts = button(screen, "账号管理");
+        var toggles = widgets.stream().filter(w -> w.getMessage().getString().startsWith("自动重连")).toList();
+        if (toggles.size() != 1) throw new AssertionError("Expected one TSLHub reconnect button: " + toggles.size());
+        for (var checked : java.util.List.of(accounts, toggles.getFirst())) {
+            for (var other : widgets) {
+                if (other != checked && other.visible && checked.getRectangle().overlaps(other.getRectangle()))
+                    throw new AssertionError(checked.getMessage().getString() + " overlaps " + other.getMessage().getString());
+            }
+        }
+    }
+
+    private static void resize(Screen screen, int width) {
+        screen.resize(width, screen.height);
+    }
+
+    private static void installTestProfile(net.minecraft.client.Minecraft client) {
+        var id = java.util.UUID.randomUUID();
+        var user = new net.minecraft.client.User("TestProfile", id, "0",
+            java.util.Optional.empty(), java.util.Optional.empty());
+        var api = com.mojang.authlib.minecraft.UserApiService.OFFLINE;
+        var profile = new com.mojang.authlib.yggdrasil.ProfileResult(
+            new com.mojang.authlib.GameProfile(id, user.getName()));
+        var auth = com.mojang.authlib.yggdrasil.YggdrasilAuthenticationService.createOffline(client.getProxy());
+        var session = new ClientSession(user, auth, api,
+            com.mojang.authlib.minecraft.UserApiService.OFFLINE_PROPERTIES, profile);
+        ((ClientSession.Target) client).momohub$install(session);
+        if (!client.getGameProfile().id().equals(id)) throw new AssertionError("Profile was not replaced");
+    }
+
     private static void clickPanel(Screen screen,int x,int y) {
         double scale=0.965*Math.min(screen.width/1120.0,screen.height/742.0);
         var event=new MouseButtonEvent(screen.width/2.0+(x-530)*scale,screen.height/2.0+(y-341)*scale,
             new MouseButtonInfo(com.mojang.blaze3d.platform.InputConstants.MOUSE_BUTTON_LEFT,0));
-        if (!screen.mouseClicked(event,false)) throw new AssertionError("Missing panel control");
+        if (!screen.mouseClicked(event,false)) throw new AssertionError("Missing panel control at " + x + ", " + y);
         screen.mouseReleased(event);
     }
 

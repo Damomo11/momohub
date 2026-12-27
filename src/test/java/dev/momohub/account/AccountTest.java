@@ -106,13 +106,14 @@ class AccountTest {
             assertTrue(store.find(id).persisted());
             try (var files = Files.list(folder)) {
                 var paths = files.toList();
-                assertEquals(1, paths.size());
-                var path = paths.getFirst();
-                assertFalse(path.toString().contains(id.toString()));
-                String bytes = new String(Files.readAllBytes(path), java.nio.charset.StandardCharsets.ISO_8859_1);
-                assertFalse(bytes.contains("test-grant"));
-                assertFalse(bytes.contains("Renamed"));
-                assertFalse(bytes.contains(id.toString()));
+                assertEquals(2, paths.size());
+                for (Path path : paths) {
+                    assertFalse(path.toString().contains(id.toString()));
+                    String bytes = new String(Files.readAllBytes(path), java.nio.charset.StandardCharsets.ISO_8859_1);
+                    assertFalse(bytes.contains("test-grant"));
+                    assertFalse(bytes.contains("Renamed"));
+                    assertFalse(bytes.contains(id.toString()));
+                }
             }
             store = new AccountStore(folder);
         } else assertFalse(store.find(id).persisted());

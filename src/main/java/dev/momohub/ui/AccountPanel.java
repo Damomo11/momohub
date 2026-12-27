@@ -3,7 +3,6 @@ package dev.momohub.ui;
 import dev.momohub.Preferences;
 import dev.momohub.account.AccountStore;
 import dev.momohub.account.AccountStore.Profile;
-import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
 import java.util.UUID;
@@ -15,13 +14,14 @@ import static dev.momohub.ui.Glyph.*;
 public final class AccountPanel {
     public interface Actions {
         void login(UUID id, boolean interactive, boolean remember);
+        void useOffline(Profile profile);
         void cancel();
         void openBrowser();
         void copy(String code);
         void close();
     }
 
-    private enum Mode { LIST, ADD, REQUIRED, MANAGE, REMOVE, TEMPORARY, SECURITY, LOGIN }
+    private enum Mode { LIST, ADD, MICROSOFT, OFFLINE, REQUIRED, MANAGE, REMOVE, TEMPORARY, SECURITY, LOGIN }
     private static final int COLUMNS=3, ROWS=6, TOP=220, STEP=50, TRACK=ROWS*STEP-6;
     private static final int[] COLORS={0x2864AF,0x6E60AD,0x167A86,0xA65C78,0x9A6522,0x42749B};
     private final Hub hub;
@@ -31,12 +31,17 @@ public final class AccountPanel {
     private final UUID required;
     private UUID current;
     private String name, query="", status="", code="";
+    private String offlineName="";
     private boolean error, remember;
     private Mode mode;
     private Profile selected;
     private List<Profile> all, matches;
     private int offset;
     private double wheel;
+    private Profile pressedCard;
+    private Profile dropCard;
+    private int pressX, pressY;
+    private boolean draggingCard;
 
     public AccountPanel(Hub hub, Preferences prefs, AccountStore store, Actions actions,
                         UUID current, String name, UUID required) {
@@ -54,27 +59,87 @@ public final class AccountPanel {
     }
 
     private void reload() {
-        all=store.list().stream().sorted(Comparator.comparing((Profile p)->!p.id().equals(current))
-            .thenComparing(Profile::name,String.CASE_INSENSITIVE_ORDER).thenComparing(Profile::id)).toList();
-        matches=all;
-        query="";
+        all=store.list();
+        updateMatches();
         offset=Math.min(offset,maxOffset());
-        hub.resetSearch();
     }
 
     private void filter(String text) {
         String next=text.strip().toLowerCase(Locale.ROOT);
         if(query.equals(next)) return;
         query=next;
-        matches=next.isEmpty()?all:all.stream().filter(p->p.name().toLowerCase(Locale.ROOT).contains(next)).toList();
+        updateMatches();
         offset=0;
         wheel=0;
     }
 
+    private void updateMatches() {
+        matches=query.isEmpty()?all:all.stream().filter(p->p.name().toLowerCase(Locale.ROOT).contains(query)).toList();
+    }
+
     boolean modal() { return mode!=Mode.LIST; }
+    boolean editingOfflineName() { return mode==Mode.OFFLINE; }
+    String offlineName() { return offlineName; }
+    void offlineName(String value) {
+        offlineName=value;
+        status="";
+    }
     void submit(String text) {
+        if(editingOfflineName()) {
+            addOffline();
+            return;
+        }
         filter(text);
         if(!modal() && matches.size()==1) switchTo(matches.getFirst());
+    }
+
+    private Profile cardAt(int x,int y,boolean includeMenu) {
+        if(x<52 || y<TOP) return null;
+        int col=(x-52)/233, row=(y-TOP)/STEP;
+        if(col>=COLUMNS || row>=ROWS || (x-52)%233>=(includeMenu?224:191) || (y-TOP)%STEP>=44) return null;
+        int index=(offset+row)*COLUMNS+col;
+        return index<matches.size()?matches.get(index):null;
+    }
+
+    boolean pressCard(int x,int y,String text) {
+        if(modal()) return false;
+        filter(text);
+        pressedCard=cardAt(x,y,false);
+        if(pressedCard==null) return false;
+        pressX=x;
+        pressY=y;
+        return true;
+    }
+
+    boolean holdingCard() { return pressedCard!=null; }
+
+    void dragCard(int x,int y) {
+        if(!draggingCard && Math.hypot(x-pressX,y-pressY)<7) return;
+        draggingCard=true;
+        dropCard=cardAt(x,y,true);
+        hub.repaint();
+    }
+
+    void releaseCard(int x,int y) {
+        dragCard(x,y);
+        Profile from=pressedCard, to=dropCard;
+        boolean dragged=draggingCard;
+        cancelCard();
+        if(!dragged && from.equals(cardAt(x,y,false))) switchTo(from);
+        if(dragged && to!=null && !from.equals(to)) {
+            if(!store.swap(from.id(),to.id())) {
+                error=true;
+                status="排序已更新，本次未能写入磁盘";
+            }
+            reload();
+        }
+    }
+
+    void cancelCard() {
+        if(pressedCard==null) return;
+        pressedCard=dropCard=null;
+        draggingCard=false;
+        hub.repaint();
     }
     private int maxOffset() { return Math.max(0,(matches.size()+COLUMNS-1)/COLUMNS-ROWS); }
     private int thumbHeight() { return Math.max(28,TRACK*ROWS/(maxOffset()+ROWS)); }
@@ -96,15 +161,16 @@ public final class AccountPanel {
     }
 
     private void show(Mode next) {
+        hub.blurSearch();
         mode=next;
         code=status="";
         error=false;
-        if(next==Mode.LOGIN) hub.resetSearch();
         hub.repaint();
     }
     void back() {
         switch(mode) {
             case REMOVE,TEMPORARY -> show(Mode.MANAGE);
+            case MICROSOFT,OFFLINE -> show(Mode.ADD);
             case LOGIN -> {
                 actions.cancel();
                 show(required==null?Mode.LIST:Mode.REQUIRED);
@@ -116,9 +182,29 @@ public final class AccountPanel {
     }
     private void switchTo(Profile p) {
         if(modal()) return;
+        if(p.offline()) {
+            actions.useOffline(p);
+            return;
+        }
         selected=p;
         show(Mode.LOGIN);
         actions.login(p.id(),false,p.persisted());
+    }
+    private void addOffline() {
+        String username=offlineName.strip();
+        if(!AccountStore.validName(username)) {
+            status="请输入 1–16 位字母、数字或下划线";
+            hub.repaint();
+            return;
+        }
+        var profile=store.addOffline(username);
+        if(profile==null) {
+            status="该玩家 UUID 已被其他账号使用";
+            hub.repaint();
+            return;
+        }
+        offlineName="";
+        actions.useOffline(profile);
     }
     private void authorize() {
         UUID expected=mode==Mode.MANAGE?selected.id():required;
@@ -134,10 +220,12 @@ public final class AccountPanel {
         current=id;
         name=username;
         show(required==null?Mode.LIST:Mode.REQUIRED);
-        offset=0;
         reload();
         error=failure!=null;
-        status=error?failure:store.find(id).persisted()?"已登录 "+name+"  ·  凭据已加密保存":"已登录 "+name+"  ·  仅本次游戏有效";
+        Profile active=store.find(id);
+        if(error) status=failure;
+        else if(active!=null && active.offline()) status="已切换至离线账号 "+name+(active.persisted()?"":" · 仅本次游戏");
+        else status="已登录 "+name+(active!=null && active.persisted()?" · 凭据已加密保存":" · 仅本次游戏有效");
     }
     private void changeStorage(boolean temporary) {
         boolean ok=temporary?store.sessionOnly(selected.id()):store.remove(selected.id());
@@ -151,10 +239,7 @@ public final class AccountPanel {
         filter(text);
         p.fill(round(289,99,1,29,0),alpha(INK,50));
         p.title("账号管理",308,112,22,INK);
-        button(p,"add",585,94,157,"＋ 添加微软账号",true,()->{
-            remember=store.supportsSaving();
-            show(Mode.ADD);
-        });
+        button(p,"add",585,94,157,"＋ 添加账号",true,()->show(Mode.ADD));
         p.fill(oval(55,181,12,12),0x20A181);
         p.label("当前",77,187,17,SUB);
         p.title(name,123,186,20,INK);
@@ -180,7 +265,7 @@ public final class AccountPanel {
         lock(p,632,551,security?ON:ACCENT);
         p.title("凭据安全",652,551,17,security?ON:ACCENT);
         String hint=store.readError()?"部分凭据文件无法读取或更新，请检查本机授权":
-            all.isEmpty()?"首次添加当前账号后，会话失效时可自动重新登录":"点击账号切换，点击右侧 ··· 管理授权";
+            all.isEmpty()?"添加微软账号或离线账号后即可切换":"点击切换 · 拖拽排序 · 右侧菜单管理账号";
         if(!modal()) p.label(status.isEmpty()?hint:status,55,582,15,error||store.readError()?0xAA3E53:MUTED);
         if(maxOffset()>0) {
             String range=(first+1)+"–"+end+" / "+matches.size();
@@ -209,19 +294,22 @@ public final class AccountPanel {
             show(Mode.MANAGE);
         });
         var bounds=round(x,y,224,44,13);
-        p.fill(bounds,active?col(ACCENT):alpha(0xFFFFFF,hot||more?248:182));
+        p.fill(bounds,active?col(ACCENT):alpha(0xFFFFFF,hot||more?228:182));
         p.line(bounds,alpha(active?0xFFFFFF:ON,hot||more?152:34),1.2);
+        if(draggingCard && profile.equals(dropCard)) p.line(bounds,active?0xFFFFFF:ON,2.5);
         int accent=COLORS[Math.floorMod(profile.id().hashCode(),COLORS.length)];
         p.fill(round(x+9,y+8,28,28,9),active?alpha(0xFFFFFF,50):alpha(accent,30));
         if(active) CHECK.at(p,x+23,y+22,19,0xFFFFFF);
         else p.center(profile.name().substring(0,1).toUpperCase(Locale.ROOT),x+23,y+21,17,accent);
-        String label=active&&hot?"重新登录":profile.name();
+        String label=profile.name();
         int size=18;
         while(size>13 && p.width(label,size,true)>144) size--;
         p.title(p.fit(label,144,size,true),x+45,y+21,size,active?0xFFFFFF:hot?ON:INK);
-        if(!profile.persisted()) p.fill(oval(x+30,y+31,7,7),0xE49D37);
+        if(profile.offline()) p.fill(oval(x+30,y+31,7,7),active?0xD4E6FC:0x7B87BA);
+        else if(!profile.persisted()) p.fill(oval(x+30,y+31,7,7),0xE49D37);
         if(more) p.fill(round(x+192,y+8,28,28,9),alpha(active?0xFFFFFF:ON,35));
         for(int i=0;i<3;i++) p.fill(oval(x+198+i*6,y+20,3.7,3.7),active?0xFFFFFF:more?ON:MUTED);
+        if(draggingCard && profile.equals(pressedCard)) p.fill(bounds,alpha(ACCENT,50));
     }
 
     private void empty(Pen p) {
@@ -254,7 +342,9 @@ public final class AccountPanel {
             case MANAGE -> selected.name();
             case TEMPORARY -> "改为仅本次游戏？";
             case REMOVE -> "移除 "+selected.name()+"？";
-            case ADD -> "添加微软账号";
+            case ADD -> "添加账号";
+            case MICROSOFT -> "添加微软账号";
+            case OFFLINE -> "添加离线账号";
             case REQUIRED -> "重新授权 "+name;
             case SECURITY -> "凭据安全";
             case LOGIN -> code.isEmpty()?"正在登录":"微软账号授权";
@@ -264,8 +354,31 @@ public final class AccountPanel {
         X.at(p,758,233,21,hub.target("dismissAccount",736,212,44,44,this::back)?ON:SUB);
         hub.rule(p,292,262,476);
         switch(mode) {
-            case ADD,REQUIRED -> {
-                p.label(mode==Mode.ADD?"在微软官网完成一次授权，之后可以直接切换。":"请授权原来的账号，成功后将自动重连。",293,294,18,SUB);
+            case ADD -> {
+                p.title("微软账号",293,302,19,INK);
+                p.label("适用于需要正版验证的服务器",293,329,16,MUTED);
+                p.title("离线账号",293,378,19,INK);
+                p.label("适用于单人世界和允许离线登录的服务器",293,405,16,MUTED);
+                button(p,"microsoft",617,294,140,"微软授权",true,()->{
+                    remember=store.supportsSaving();
+                    show(Mode.MICROSOFT);
+                });
+                button(p,"offline",617,370,140,"添加离线账号",false,()->{
+                    offlineName="";
+                    show(Mode.OFFLINE);
+                    hub.pluginFocus(offlineName,293);
+                });
+            }
+            case OFFLINE -> {
+                p.label("玩家名",293,290,18,SUB);
+                hub.pluginField(p,offlineName,"输入玩家名",293,329,464);
+                p.label(status.isEmpty()?"可以在单人世界和允许离线登录的服务器使用。":status,
+                    293,377,16,status.isEmpty()?MUTED:0xAA3E53);
+                button(p,"cancel",292,424,146,"返回",false,this::back);
+                button(p,"addOffline",562,424,195,"添加并切换",true,this::addOffline);
+            }
+            case MICROSOFT,REQUIRED -> {
+                p.label(mode==Mode.MICROSOFT?"在微软官网完成一次授权，之后可以直接切换。":"请授权原来的账号，成功后将自动重连。",293,294,18,SUB);
                 if(store.supportsSaving()) {
                     boolean hot=hub.target("remember",292,315,467,38,()->remember=!remember);
                     p.title("在此电脑上记住账号",293,334,18,INK);
@@ -274,7 +387,7 @@ public final class AccountPanel {
                 p.label(remember?"使用 Windows 当前用户加密保存，无需另设密码。":"退出游戏后失效。如已保存此账号，将清除本地凭据。",293,372,16,MUTED);
                 if(error) p.label(status,293,401,16,0xAA3E53);
                 button(p,"cancel",292,424,146,"取消",false,this::back);
-                button(p,"authorize",546,424,211,mode==Mode.ADD?"继续微软授权":"授权并重连",true,this::authorize);
+                button(p,"authorize",546,424,211,mode==Mode.MICROSOFT?"继续微软授权":"授权并重连",true,this::authorize);
             }
             case LOGIN -> {
                 if(code.isEmpty()) p.center(selected==null?"正在连接微软登录服务…":"正在登录 "+selected.name()+"…",530,339,21,SUB);
@@ -288,10 +401,11 @@ public final class AccountPanel {
                 button(p,"cancelLogin",292,424,137,"取消登录",false,this::back);
             }
             case MANAGE -> {
-                p.title(selected.persisted()?"Windows 加密保存":"仅本次游戏有效",293,302,19,ACCENT);
+                p.title(selected.offline()?"离线账号":selected.persisted()?"Windows 加密保存":"仅本次游戏有效",293,302,19,ACCENT);
                 p.label("玩家 UUID",293,344,16,MUTED);
                 p.label(selected.id().toString(),293,374,17,SUB);
                 button(p,"delete",292,424,112,"移除账号",false,()->show(Mode.REMOVE));
+                if(selected.offline()) break;
                 if(selected.persisted()) button(p,"temp",414,424,145,"改为仅本次",false,()->show(Mode.TEMPORARY));
                 button(p,"renew",569,424,188,selected.persisted()||!store.supportsSaving()?"重新授权":"重新授权并保存",true,()->{
                     remember=store.supportsSaving();
@@ -300,13 +414,14 @@ public final class AccountPanel {
             }
             case REMOVE,TEMPORARY -> {
                 boolean temp=mode==Mode.TEMPORARY;
-                p.label(temp?"会清除本机保存的凭据，退出游戏后需要重新添加。":"会清除本机保存的授权，当前游戏会话仍然有效。",293,310,17,SUB);
-                p.label(temp?"本次游戏内仍可切换和自动重新登录。":"重新添加时，需要再次通过微软授权。",293,351,17,SUB);
+                p.label(temp?"会清除本机保存的凭据，退出游戏后需要重新添加。":
+                    selected.offline()?"会从列表移除离线账号，当前游戏会话仍然有效。":"会清除本机保存的授权，当前游戏会话仍然有效。",293,310,17,SUB);
+                if(!selected.offline()) p.label(temp?"本次游戏内仍可切换和自动重新登录。":"重新添加时，需要再次通过微软授权。",293,351,17,SUB);
                 button(p,"cancel",292,424,141,"取消",false,this::back);
                 button(p,"confirm",580,424,177,temp?"改为仅本次":"确认移除",true,()->changeStorage(temp));
             }
             case SECURITY -> {
-                p.label("蓝色卡片为当前账号，橙点表示仅本次游戏有效。",293,297,17,INK);
+                p.label("蓝色卡片为当前账号，紫点表示离线，橙点表示仅本次。",293,297,17,INK);
                 p.label("Windows 使用当前用户的 DPAPI 加密保存授权。",293,331,17,SUB);
                 p.label("同一用户下运行的恶意程序仍有可能访问授权。",293,365,17,SUB);
                 p.label("在共用电脑上，添加时可关闭「记住账号」。",293,399,17,SUB);

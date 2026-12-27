@@ -60,6 +60,7 @@ public final class Hub {
     }
     private void change() {
         if(pluginInput()) plugins.input(line.text());
+        else if(searching && accounts!=null && accounts.editingOfflineName()) accounts.offlineName(line.text());
         else if(searching) query=line.text();
         if(modalEditor()) dialog.changed(editor);
         editError="";
@@ -135,6 +136,11 @@ public final class Hub {
     void resetSearch() {
         query=focus=hover="";
         searching=selecting=false;
+        dirty=true;
+    }
+    void blurSearch() {
+        searching=selecting=false;
+        focus="";
         dirty=true;
     }
     private record ResetArea(Rectangle bounds,Runnable reset,boolean confirm,Feature module) {
@@ -309,16 +315,20 @@ public final class Hub {
         for(int i=0;i<shown.size();i++) if(slot(i).contains(x,y)) return i;
         return -1;
     }
-    public boolean holding() { return thumbGrab>=0 || press!=null || slider!=null || plugins.holding(); }
+    public boolean holding() {
+        return thumbGrab>=0 || press!=null || slider!=null || plugins.holding() || (accounts!=null && accounts.holdingCard());
+    }
     public boolean snowVisible() {
         if(accounts!=null && accounts.modal()) return false;
         return context==null && detail==null && editor==null && !settings.choosing() && !recording() && !dragging && !saveError;
     }
     public boolean overGrip() {
-        return press!=null || (formFeature==null && detail==null && shown.stream().anyMatch(f->f.id().equals(hover)) && gripHover);
+        return press!=null || (accounts!=null && accounts.holdingCard())
+            || (formFeature==null && detail==null && shown.stream().anyMatch(f->f.id().equals(hover)) && gripHover);
     }
     private boolean gripHover;
     public void cancelDrag() {
+        if(accounts!=null) accounts.cancelCard();
         thumbGrab=-1;
         plugins.release();
         selecting=false;
@@ -334,6 +344,10 @@ public final class Hub {
         return button==0 && drag(x,y);
     }
     public boolean drag(int x,int y) {
+        if(accounts!=null && accounts.holdingCard()) {
+            accounts.dragCard(x,y);
+            return true;
+        }
         if(thumbGrab>=0) {
             if(accounts!=null) { accounts.drag(y-thumbGrab); dirty=true; return true; }
             int travel=TRACK_HEIGHT-thumbHeight();
@@ -370,6 +384,10 @@ public final class Hub {
         damage.add(new java.awt.geom.Area(bounds));
     }
     public boolean release(int x,int y,int button) {
+        if(button==0 && accounts!=null && accounts.holdingCard()) {
+            accounts.releaseCard(x,y);
+            return true;
+        }
         if(thumbGrab>=0 && button==0) {
             drag(x,y);
             thumbGrab=-1;
@@ -416,6 +434,7 @@ public final class Hub {
         Target item=find(x,y);
         String next=item==null?"":item.id;
         if(hover.equals(next)) return;
+        if(accounts!=null) dirty=true;
         for(Target t:controls) {
             if(t.id.equals(hover)||t.id.equals(next)||t.id.equals(focus)) {
                 if(t.id.equals("scrim")||t.id.equals("panel")) continue;
@@ -461,7 +480,10 @@ public final class Hub {
         }
         if(searching && (t==null||!t.id.equals("search"))) {searching=false;dirty=true;}
         focus="";
-        if(accounts!=null && button==0 && (thumbGrab=accounts.grab(x,y))>=0) return drag(x,y);
+        if(accounts!=null && button==0) {
+            if((thumbGrab=accounts.grab(x,y))>=0) return drag(x,y);
+            if(accounts.pressCard(x,y,query)) return true;
+        }
         if(button==0 && moduleListOpen() && maxRow>0 && x>=748 && x<769 && y>=TRACK_TOP && y<TRACK_TOP+TRACK_HEIGHT) {
             int position=y-thumbTop();
             thumbGrab=position>=0 && position<thumbHeight()?position:thumbHeight()/2;
@@ -539,7 +561,8 @@ public final class Hub {
         if(ids.isEmpty()) return;
         int i=ids.indexOf(focus);
         focus=ids.get(i<0?(delta>0?0:ids.size()-1):Math.floorMod(i+delta,ids.size()));
-        if(focus.equals("search") && !searching) line.reset(query,false);
+        if(focus.equals("search") && !searching)
+            line.reset(accounts!=null && accounts.editingOfflineName()?accounts.offlineName():query,false);
         searching=focus.equals("search");
         dirty=true;
     }
@@ -731,15 +754,17 @@ public final class Hub {
         searchBox(p,"搜索");
     }
     void searchBox(Pen p,String placeholder) {
-        boolean active=target("search",533,168,209,40,this::search);
+        boolean listVisible=accounts==null || !accounts.modal();
+        boolean active=listVisible && target("search",533,168,209,40,this::search);
+        boolean editingSearch=listVisible && searching;
         p.fill(round(533,168,209,40,20),alpha(0xFFFFFF,189));
-        p.line(round(533,168,209,40,20),alpha(ACCENT,searching?200:active?125:50),1.3);
+        p.line(round(533,168,209,40,20),alpha(ACCENT,editingSearch?200:active?125:50),1.3);
         SEARCH.at(p,554,188,19,SUB);
-        if(query.isEmpty()&&!searching) p.label(placeholder,574,187,17,MUTED);
+        if(query.isEmpty()&&!editingSearch) p.label(placeholder,574,187,17,MUTED);
         else {
-            if(searching) input(p,572,187,128,"");
+            if(editingSearch) input(p,572,187,128,"");
             else p.label(p.fit(query,128,17,false),572,187,17,INK);
-            X.at(p,722,188,16,target("clear",703,168,39,40,()->{query="";line.reset("",false);searching=true;})?ON:SUB);
+            if(listVisible) X.at(p,722,188,16,target("clear",703,168,39,40,()->{query="";line.reset("",false);searching=true;})?ON:SUB);
         }
     }
     void rule(Pen p,int x,int y,int w) { p.fill(round(x,y,w,1,0),alpha(INK,30)); }
@@ -1044,8 +1069,9 @@ public final class Hub {
     private double wheel;
     public boolean scroll(int x,int y,double amount) {
         if(accounts!=null) {
-            if(!holding() && !accounts.modal()) {
+            if((!holding() || accounts.holdingCard()) && !accounts.modal()) {
                 accounts.scroll(x,y,amount);
+                if(accounts.holdingCard()) accounts.dragCard(x,y);
                 hover=focus="";
                 dirty=true;
             }
