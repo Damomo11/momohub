@@ -21,6 +21,8 @@ public final class ClientCheck implements ClientModInitializer {
     private Screen list;
     private volatile int connections;
     private long firstConnection;
+    private int lastReconnectSeconds;
+    private long countdownChangedAt;
 
     @Override public void onInitializeClient() {
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
@@ -101,9 +103,14 @@ public final class ClientCheck implements ClientModInitializer {
                     startLoopback(client);
                 }
                 default -> {
+                    if (connections == 1 && client.screen instanceof DisconnectedScreen disconnected) {
+                        checkCountdown(disconnected);
+                    }
                     if (connections == 2) {
                         if (System.nanoTime() - firstConnection < 9_900_000_000L)
                             throw new AssertionError("Reconnected too early");
+                        if (lastReconnectSeconds != 1)
+                            throw new AssertionError("Countdown did not reach one second");
                         System.out.println("MomoHub loopback reconnect verified");
                         client.stop();
                     }
@@ -111,6 +118,23 @@ public final class ClientCheck implements ClientModInitializer {
                 }
             }
         });
+    }
+
+    private void checkCountdown(Screen screen) {
+        var label = button(screen, "秒后自动重连").getMessage().getString();
+        int seconds = Integer.parseInt(label.substring(0, label.indexOf(' ')));
+        long now = System.nanoTime();
+        if (countdownChangedAt == 0) {
+            lastReconnectSeconds = seconds;
+            countdownChangedAt = now;
+            resize(screen, screen.width - 1);
+        } else if (seconds < lastReconnectSeconds) {
+            lastReconnectSeconds = seconds;
+            countdownChangedAt = now;
+            System.out.println("MomoHub reconnect countdown: " + seconds);
+        } else if (seconds > lastReconnectSeconds || now - countdownChangedAt > 2_000_000_000L) {
+            throw new AssertionError("Reconnect countdown stalled or reset: " + label);
+        }
     }
 
     private static void checkHeader(Screen screen) {
