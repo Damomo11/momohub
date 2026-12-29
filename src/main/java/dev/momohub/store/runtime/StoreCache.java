@@ -38,15 +38,10 @@ final class StoreCache {
     final class Scan {
         final StoreIndex index=new StoreIndex();
         private final Map<BlockPos,Barrel> read=new HashMap<>();
-        private final Set<BlockPos> removed=new HashSet<>();
         private final long warehouse;
 
         Scan(long warehouse) {
             this.warehouse=warehouse;
-        }
-
-        void missing(BlockPos pos) {
-            removed.add(pos);
         }
 
         void record(BlockPos pos,List<ItemStack> stacks) {
@@ -56,15 +51,10 @@ final class StoreCache {
         }
 
         void commit() {
-            // Drop the entire old index, including barrels outside the new radius.
-            barrels.values().removeIf(barrel->{
-                if(barrel.warehouse()!=warehouse) return false;
-                unavailable-=barrel.unresolved().size();
-                return true;
-            });
-            removed.forEach(StoreCache.this::remove);
-            // A larger scan can also take over individual barrels from another warehouse.
-            read.keySet().forEach(StoreCache.this::remove);
+            // One snapshot per server, player and dimension, even after a disjoint rescan.
+            barrels.clear();
+            indexes.clear();
+            unavailable=0;
             barrels.putAll(read);
             indexes.put(warehouse,index);
             dirty=true;

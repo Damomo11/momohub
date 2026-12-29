@@ -1,5 +1,7 @@
 package dev.momohub.store.runtime;
 
+import static dev.momohub.Texts.t;
+
 import dev.momohub.platform.ScreenCompat;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.textures.FilterMode;
@@ -52,6 +54,7 @@ final class StoreScreen extends Screen {
     private float scale,left,top;
     private BufferedImage canvas,background;
     private DynamicTexture texture;
+    private net.minecraft.locale.Language renderedLanguage;
     private Entry preview;
     private List<ItemStack> previewSlots=List.of();
     private int previewX,previewY;
@@ -59,7 +62,7 @@ final class StoreScreen extends Screen {
     private net.minecraft.client.gui.components.IMEPreeditOverlay preedit; // modern-ime
 
     StoreScreen(StoreClient store,int percent) {
-        super(Component.literal("木桶仓库"));
+        super(Component.translatable("momohub.feature.store"));
         this.store=store;
         catalog=store.catalog;
         types=catalog.types;
@@ -171,16 +174,16 @@ final class StoreScreen extends Screen {
             if(!deposit && !store.showBoxes() && e.tile.count()>scattered) {
                 int packed=e.tile.count()-scattered;
                 boxes=Math.min(Stock.freeSlots(inv),inventory.full.getOrDefault(e.key,0));
-                limit=boxes>0?"满盒 "+inventory.full.get(e.key)+" · 散货 "+scattered:
-                    store.quick()?"盒内 "+packed+" · 散货 "+scattered:"启用快捷潜影盒取盒内物品";
+            limit=boxes>0?t("store.full_boxes","满盒 %s · 散货 %s",inventory.full.get(e.key),scattered):
+                store.quick()?t("store.box_contents","盒内 %s · 散货 %s",packed,scattered):t("ui.enable_quick_shulker_access","启用快捷潜影盒取盒内物品");
                 if(!store.quick()) maximum=Math.min(maximum,scattered);
                 else if(maximum>scattered) {
                     int capacity=Math.max(scattered,room-e.key.sample().getMaxStackSize());
                     if(minecraft.player.getInventory().getFreeSlot()<0) capacity=scattered;
                     maximum=Math.min(maximum,capacity);
-                    if(maximum<=scattered && boxes==0) limit="拆盒需预留背包空位";
+                    if(maximum<=scattered && boxes==0) limit=t("ui.leave_a_free_inventory_slot","拆盒需预留背包空位");
                 }
-                if(room==0) limit="背包已满";
+                if(room==0) limit=t("ui.inventory_full","背包已满");
             }
             amounts=new StoreAmount(maximum,e.key.perBox(),boxes,room,scattered,e.tile.count());
             maximum=amounts.maximum();
@@ -233,6 +236,13 @@ final class StoreScreen extends Screen {
         g.pose().popMatrix();
     }
     @Override public void extractRenderState(GuiGraphicsExtractor g,int mx,int my,float tick) {
+        var language=net.minecraft.locale.Language.getInstance();
+        if(renderedLanguage!=language) {
+            renderedLanguage=language;
+            if(catalog.language!=language) refresh();
+            if(canvas!=null) background=StorePanel.background(canvas.getWidth(),canvas.getHeight());
+            dirty=true;
+        }
         g.fill(0,0,width,height,0x8D152237);
         int x=x(mx),y=y(my);
         int tile=tile(x,y);

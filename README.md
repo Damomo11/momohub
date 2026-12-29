@@ -20,6 +20,8 @@ The universal JAR supports Minecraft 1.21.11 and 26.1–26.3. Use Java 21 or new
 
 Open MomoHub with `/momohub` in-game or through Mod Menu. Carpet map printing requires Litematica and MaLiLib on 26.x. Free camera requires MaLiLib on 26.x.
 
+MomoHub follows the Minecraft client language. Its interface is available in English and Simplified Chinese. Automatic updates are off by default on new installations.
+
 Created by Damomo1.
 
 ## License

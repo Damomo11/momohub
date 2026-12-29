@@ -1,5 +1,7 @@
 package dev.momohub.account.runtime;
 
+import static dev.momohub.Texts.t;
+
 import com.mojang.authlib.minecraft.UserApiService;
 import com.mojang.authlib.GameProfile;
 import com.mojang.authlib.yggdrasil.ProfileResult;
@@ -31,7 +33,7 @@ public record ClientSession(User user, YggdrasilAuthenticationService authentica
         var properties = api.fetchProperties();
         var profile = client.services().sessionService().fetchProfile(login.id(), true);
         if (properties == null || profile == null || !profile.profile().id().equals(login.id()))
-            throw new MicrosoftLogin.Failure("无法验证玩家档案，请重试");
+            throw new MicrosoftLogin.Failure(t("ui.could_not_verify_the_player_profile_try_again","无法验证玩家档案，请重试"));
         var user = new User(login.name(), login.id(), login.token(), Optional.empty(), Optional.empty());
         return new ClientSession(user, auth, api, properties, profile);
     }

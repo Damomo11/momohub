@@ -1,5 +1,7 @@
 package dev.momohub;
 
+import static dev.momohub.Texts.t;
+
 import dev.momohub.platform.ScreenCompat;
 import dev.momohub.ghast.runtime.FlightClient;
 import dev.momohub.trade.runtime.TradeClient;
@@ -30,6 +32,7 @@ public final class MomoHub implements ClientModInitializer {
     private static boolean requested;
 
     @Override public void onInitializeClient() {
+        Texts.use((key, fallback) -> net.minecraft.locale.Language.getInstance().getOrDefault(key, fallback));
         Art.preload();
         FabricLoader loader=FabricLoader.getInstance();
         settings=Preferences.load(loader.getConfigDir().resolve("momohub.json"));
@@ -47,8 +50,8 @@ public final class MomoHub implements ClientModInitializer {
         if(!engines.isEmpty()) {
             settings.camera=engines.getFirst();
             settings.camera.configure(settings.soulOptions(),settings::save);
-        } else settings.soulUnavailable=game.startsWith("1.")?"需要 Minecraft 26.1–26.3":
-            loader.isModLoaded("malilib")?"相机模块未加载，请检查版本":"需要对应版本的 MaLiLib";
+        } else settings.soulUnavailable=game.startsWith("1.")?t("ui.requires_minecraft_26_1_26_3","需要 Minecraft 26.1–26.3"):
+            loader.isModLoaded("malilib")?t("ui.free_camera_unavailable_check_versions","相机模块未加载，请检查版本"):t("ui.requires_a_matching_version_of_malilib","需要对应版本的 MaLiLib");
         settings.soulOptions().controlScroll=Keys::controlScroll;
         Keys.configure(settings);
         FlightClient.configure(settings);
@@ -72,11 +75,11 @@ public final class MomoHub implements ClientModInitializer {
             if(playing) {
                 int pluginUpdates=settings.plugins.takeUpdateNotice();
                 if(pluginUpdates>0 && settings.feedback)
-                    ScreenCompat.overlay(client,Component.literal("MomoHub · "+pluginUpdates+" 个插件可更新"),false);
+                    ScreenCompat.overlay(client,Component.literal(t("plugin.updates_available","MomoHub · %s 个插件可更新",pluginUpdates)),false);
             }
             if(settings.camera!=null) {
                 boolean inWorld=client.level!=null && client.player!=null && client.player.isAlive();
-                settings.soulUnavailable=inWorld ? null : "请先进入世界";
+                settings.soulUnavailable=inWorld ? null : t("common.join_world","请先进入世界");
                 if(!inWorld && settings.camera.active()) settings.camera.disconnect();
                 settings.camera.input(Keys.snapping(),hits.contains("soul.home"),hits.contains("soul.walk"));
             }
@@ -91,8 +94,9 @@ public final class MomoHub implements ClientModInitializer {
                 if(definition==null) continue;
                 if(definition.groups().isEmpty()) {
                     settings.plugins.bind(id,!settings.plugins.enabled(id));
-                    if(settings.feedback) ScreenCompat.overlay(client,Component.literal(definition.name()+
-                        (settings.plugins.enabled(id)?" 已启用":" 已关闭")),false);
+                    if(settings.feedback) ScreenCompat.overlay(client,Component.literal(
+                        settings.plugins.enabled(id)?t("common.enabled","%s 已启用",definition.name()):
+                            t("common.disabled","%s 已关闭",definition.name())),false);
                 } else {
                     if(!settings.plugins.enabled(id)) settings.plugins.bind(id,true);
                     if(settings.plugins.enabled(id)) {
@@ -108,8 +112,9 @@ public final class MomoHub implements ClientModInitializer {
                 boolean saved=settings.save();
                 String unavailable=settings.unavailable(id);
                 if(settings.feedback || !saved) ScreenCompat.overlay(client,Component.literal(
-                    !saved?"MomoHub · 设置保存失败":unavailable!=null?unavailable:
-                    "MomoHub · "+f.name()+(on?" 已开启":" 已关闭")+(f.preview()?"（预览）":"")),false);
+                    !saved?t("common.save_failed","MomoHub · 设置保存失败"):unavailable!=null?unavailable:
+                        "MomoHub · "+(on?t("common.feature_enabled","%s 已开启",f.name()):t("common.disabled","%s 已关闭",f.name()))+
+                            (f.preview()?t("common.preview_tag","（预览）"):"")),false);
             }
             carpet.tick(client.level!=null && client.player!=null && client.player.isAlive() && client.gameMode!=null,ScreenCompat.current(client)!=null);
         });

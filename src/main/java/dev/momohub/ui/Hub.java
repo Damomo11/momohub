@@ -1,5 +1,7 @@
 package dev.momohub.ui;
 
+import static dev.momohub.Texts.t;
+
 import dev.momohub.*;
 import static dev.momohub.ui.HubForms.*;
 import dev.momohub.update.Updates;
@@ -19,7 +21,7 @@ public final class Hub {
     public static final int CANVAS_W=WIDTH+PAD*2, CANVAS_H=HEIGHT+PAD*2;
     static final int INK=0x193456, SUB=0x405879, MUTED=0x627996, ACCENT=0x2864AF,
         BASE=0xF6FAFF, ON=0x1776C5, GOLD=0xD58724;
-    private static final String[] FILTERS={"全部","自动化","辅助","探索","收藏","已开启","隐藏"};
+    private static final int FILTER_COUNT=7;
     private static final int HIDDEN=6, VISIBLE_ROWS=5, TRACK_TOP=221, TRACK_HEIGHT=366;
     private record Target(String id, Rectangle rect, Runnable action, Runnable secondary) {}
     private final List<Target> controls=new ArrayList<>();
@@ -118,7 +120,12 @@ public final class Hub {
         plugins=new PluginPanel(this,prefs);
         this.updates=updates;
         this.close=close;
-        for(Feature f:Feature.ALL) if(f.hasForm()) bindForm(f.id(),form(f.id(),prefs));
+        refreshTranslations();
+    }
+
+    public void refreshTranslations() {
+        for(Feature feature:Feature.ALL) if(feature.hasForm()) forms.put(feature.id(),form(feature.id(),prefs));
+        dirty=true;
     }
 
     public void openPlugin(String id) {
@@ -192,7 +199,7 @@ public final class Hub {
         });
         if(hot) p.fill(round(x+4,y+4,140,42,10),alpha(ON,22));
         RELOAD.at(p,x+24,y+25,18,ACCENT);
-        p.label(confirming?"确认重置":"重置",x+47,y+25,18,confirming?0xB34056:INK);
+        p.label(confirming?t("ui.confirm_reset","确认重置"):t("ui.reset","重置"),x+47,y+25,18,confirming?0xB34056:INK);
         if(module!=null) {
             boolean hidden=prefs.hiddenModules.contains(module.id());
             rule(p,x+12,y+49,124);
@@ -205,7 +212,7 @@ public final class Hub {
             });
             if(highlight) p.fill(round(x+4,y+51,140,41,10),alpha(ON,22));
             (hidden?EYE:HIDE).at(p,x+24,y+71,19,ACCENT);
-            p.label(hidden?"取消隐藏":"隐藏",x+47,y+71,18,INK);
+            p.label(hidden?t("ui.unhide","取消隐藏"):t("ui.hide","隐藏"),x+47,y+71,18,INK);
         }
     }
 
@@ -261,7 +268,7 @@ public final class Hub {
     public void enableSystemInput(Runnable open) { systemInput=open; }
     public String inputText() { return line.text(); }
     void searchSystemInput(Pen p,String text) {
-        if(systemInput!=null) configButton(p,"search",645,224,83,"中文输入",()->{
+        if(systemInput!=null) configButton(p,"search",645,224,83,t("ui.chinese_input","中文输入"),()->{
             pluginFocus(text,55);
             systemInput.run();
         });
@@ -584,7 +591,7 @@ public final class Hub {
             var pages=shown.stream().filter(this::hasDetails).toList();
             detail=pages.get(Math.floorMod(pages.indexOf(detail)+delta,pages.size()));
         }
-        else if(page==0&&!searching) filter=Math.floorMod(filter+delta,FILTERS.length);
+        else if(page==0&&!searching) filter=Math.floorMod(filter+delta,FILTER_COUNT);
         else tab(delta);
         dirty=true;
     }
@@ -675,7 +682,7 @@ public final class Hub {
         if(dragging) floating(p);
         if(saveError) {
             p.fill(round(295,615,210,46,12),0x923951);
-            p.center("设置保存失败",400,638,19,0xFFFFFF);
+            p.center(t("ui.could_not_save_settings","设置保存失败"),400,638,19,0xFFFFFF);
         }
         if(detail!=null) modal(p);
         if(modalEditor()) dialog.paint(p,editor);
@@ -694,7 +701,7 @@ public final class Hub {
             closeButton(p,1013,45);
             return;
         }
-        String[] titles={"功能","设置","插件"};
+        String[] titles={t("ui.features","功能"),t("ui.settings","设置"),t("ui.add_ons","插件")};
         Glyph[] icons={GRID,SLIDERS,GLOBE};
         for(int i=0;i<3;i++) {
             int n=i,x=i==0?389:i==2?506:623;
@@ -744,14 +751,17 @@ public final class Hub {
     }
     private void filters(Pen p) {
         int[] left={51,112,195,256,317,379,461};
-        for(int i=0;i<FILTERS.length;i++) {
+        String[] filters={t("ui.all","全部"),t("ui.automation","自动化"),t("ui.assist","辅助"),t("ui.explore","探索"),t("ui.favorites","收藏"),t("ui.enabled","已开启"),t("ui.hidden_filter","隐藏")};
+        for(int i=0;i<filters.length;i++) {
             int id=i,x=left[i],w=i==1||i==5?81:60;
             boolean hot=target("filter"+i,x,168,w,40,()->filter=id);
             int c=i==filter?0xFFFFFF:hot?ON:SUB;
             if(i==filter||hot) p.fill(round(x,168,w,40,19),i==filter?col(ACCENT):alpha(ON,18));
-            p.text(FILTERS[i],x+w/2,187,17,c,i==filter,true);
+            int size=17;
+            while(size>13 && p.width(filters[i],size,i==filter)>w-5) size--;
+            p.text(p.fit(filters[i],w-5,size,i==filter),x+w/2,187,size,c,i==filter,true);
         }
-        searchBox(p,"搜索");
+        searchBox(p,t("ui.search","搜索"));
     }
     void searchBox(Pen p,String placeholder) {
         boolean listVisible=accounts==null || !accounts.modal();
@@ -776,7 +786,7 @@ public final class Hub {
     void shortcut(Pen p,String id,int x,int cy,int w) {
         boolean hot=target("key"+id,x,cy-19,w,38,()->listen(id));
         p.fill(round(x,cy-17,w,34,9),hot?alpha(ON,27):alpha(0xFFFFFF,177));
-        String value=prefs.shortcuts.getOrDefault(id,"未绑定");
+        String value=dev.momohub.Chords.display(prefs.shortcuts.getOrDefault(id,t("ui.unbound","未绑定")));
         p.text(value,x+w/2,cy-1,value.length()>15?14:17,hot?ON:prefs.shortcuts.containsKey(id)?INK:MUTED,false,true);
     }
     private void card(Pen p,Feature f,int i) {
@@ -815,24 +825,27 @@ public final class Hub {
         boolean on=prefs.active(id),fav=prefs.favorites.contains(id);
         for(int a=0;a<2;a++) for(int b=-1;b<=1;b++)
             p.fill(oval(x+16+6*a,cy-2+b*7,3.7,3.7),interactive&&hot(id)?ON:0x98AAC1);
-        p.text(f.name(),x+39,cy-(combo==null?1:13),18+2*prefs.size,on?ACCENT:INK,true,false);
+        int size=18+2*prefs.size;
+        String title=f.name();
+        while(size>15 && p.width(title,size,true)>162) size--;
+        p.text(p.fit(title,162,size,true),x+39,cy-(combo==null?1:13),size,on?ACCENT:INK,true,false);
         boolean edit=interactive&&hot("key"+id);
-        if(combo!=null) p.label(combo,x+40,cy+14,combo.length()>15?14:16,ACCENT);
+        if(combo!=null) p.label(dev.momohub.Chords.display(combo),x+40,cy+14,combo.length()>15?14:16,ACCENT);
         KEYBOARD.at(p,x+219,cy,22,edit||combo!=null?ON:MUTED);
         STAR.at(p,x+261,cy,21,fav||interactive&&hot("star"+id)?GOLD:MUTED,fav);
         toggleSwitch(p,x+284,cy,on,interactive&&hot("switch"+id));
     }
     private void empty(Pen p) {
         String message=switch(filter) {
-            case 4 -> "还没有收藏";
-            case 5 -> "没有开启的功能";
-            case HIDDEN -> "还没有隐藏的功能";
-            default -> "没有可显示的功能";
+            case 4 -> t("ui.no_favorites_yet","还没有收藏");
+            case 5 -> t("ui.no_features_enabled","没有开启的功能");
+            case HIDDEN -> t("ui.no_hidden_features","还没有隐藏的功能");
+            default -> t("ui.no_features_to_show","没有可显示的功能");
         };
-        p.center(query.isEmpty()?message:"没有匹配的功能",400,357,21,SUB);
+        p.center(query.isEmpty()?message:t("ui.no_matching_features","没有匹配的功能"),400,357,21,SUB);
         boolean hot=target("reset",330,402,140,48,()->{filter=0;query="";searching=false;});
         p.fill(round(330,402,140,48,12),alpha(ON,hot?44:19));
-        p.center("查看全部",400,425,18,ACCENT);
+        p.center(t("ui.view_all","查看全部"),400,425,18,ACCENT);
     }
     void scrim(Pen p) {
         controls.clear();
@@ -848,21 +861,21 @@ public final class Hub {
         scrim(p);
         box(p,267,145,526,392);
         closeButton(p,747,187);
-        p.label(detail.group().label,305,190,17,ACCENT);
+        p.label(detail.group().displayName(),305,190,17,ACCENT);
         p.title(detail.fullName(),305,241,26,INK);
         rule(p,305,278,450);
         boolean on=prefs.active(detail.id());
-        p.label("启用",305,320,18,SUB);
+        p.label(t("ui.enable","启用"),305,320,18,SUB);
         
         toggleSwitch(p,702,320,on,target("detailToggle",612,295,151,50,()->toggle(detail)));
-        p.label("快捷键",305,391,18,SUB);
+        p.label(t("ui.shortcut","快捷键"),305,391,18,SUB);
         shortcut(p,detail.id(),505,391,197);
         shortcuts.resetButton(p,detail.id(),728,391);
         rule(p,305,432,450);
         boolean fav=prefs.favorites.contains(detail.id());
         boolean hot=target("pin",427,449,206,63,()->favorite(detail));
         STAR.at(p,478,479,21,hot||fav?GOLD:SUB,fav);
-        p.center(fav?"已收藏":"加入收藏",550,478,18,hot?INK:SUB);
+        p.center(fav?t("ui.favorited","已收藏"):t("ui.add_to_favorites","加入收藏"),550,478,18,hot?INK:SUB);
         if(shown.stream().filter(this::hasDetails).count()>1) for(int d:new int[]{-1,1}) {
             int x=530+d*205;
             boolean active=target("arrow"+d,x-24,455,48,48,()->arrow(d));
@@ -886,11 +899,11 @@ public final class Hub {
         p.title(formFeature.name(),107,185,25,INK);
         String unavailable=prefs.unavailable(formFeature.id());
         if(unavailable==null) {
-            p.label("启用",625,184,18,SUB);
+            p.label(t("ui.enable","启用"),625,184,18,SUB);
             toggleSwitch(p,686,185,prefs.active(formFeature.id()),
                 target("configEnable",609,163,130,44,()->toggle(formFeature)));
         } else {
-            p.label(unavailable,468,184,16,SUB);
+            p.label(p.fit(unavailable,265,16,false),468,184,16,SUB);
         }
         List<Section> sections=forms.get(formFeature.id()).sections();
         int x=55;
@@ -899,28 +912,30 @@ public final class Hub {
             int index=i;
             boolean hot=target("section"+i,x,224,tabWidth,42,()->selectSection(index));
             if(i==section||hot) p.fill(round(x,224,tabWidth,42,13),i==section?col(ACCENT):alpha(ON,19));
-            p.text(sections.get(i).title(),x+tabWidth/2,245,18,i==section?0xFFFFFF:SUB,i==section,true);
+            String title=sections.get(i).title();
+            int size=p.width(title,18,i==section)>tabWidth-10?15:18;
+            p.text(p.fit(title,tabWidth-10,size,i==section),x+tabWidth/2,245,size,i==section?0xFFFFFF:SUB,i==section,true);
             x+=tabWidth+8;
         }
-        if(formFeature.id().equals("carpet") && prefs.carpetActive) p.label("下次启动时应用",608,245,16,SUB);
+        if(formFeature.id().equals("carpet") && prefs.carpetActive) p.label(t("ui.applies_next_run","下次启动时应用"),608,245,16,SUB);
         rule(p,56,279,680);
         List<Row> rows=sections.get(section).rows();
         for(int i=formOffset;i<Math.min(rows.size(),formOffset+5);i++)
             configRow(p,rows.get(i),i,312+(i-formOffset)*55);
         if(formFeature.id().equals("trident")) {
-            p.label("手持激流三叉戟，按住使用键（默认右键）连续发动激流。",73,378,18,SUB);
-            p.label("蓄满自动释放，松开停止连发。普通三叉戟仍由你手动投掷。",73,418,18,SUB);
+            p.label(t("ui.hold_use_with_a_riptide_trident_to_launch_repeatedly","手持激流三叉戟，按住使用键（默认右键）连续发动激流。"),73,378,18,SUB);
+            p.label(t("ui.releases_at_full_charge_let_go_of_use_to_stop","蓄满自动释放，松开停止连发。普通三叉戟仍由你手动投掷。"),73,418,18,SUB);
         }
         if(formFeature.id().equals("beacon")) {
-            p.label("主手拿信标瞄准地面中心，按鼠标中键锁定投影并开工。",73,378,18,SUB);
-            p.label("满级底座需要 164 个铁块或绿宝石块，已有底座可续建。",73,418,18,SUB);
-            p.label("自行走近高亮位置，切换物品停止。右键可正常放置。",73,458,18,SUB);
-            p.label("完工后自动放上信标，右键信标自行选择效果。",73,498,18,SUB);
+            p.label(t("ui.aim_the_beacon_at_the_center_and_middle_click_to_start","主手拿信标瞄准地面中心，按鼠标中键锁定投影并开工。"),73,378,18,SUB);
+            p.label(t("ui.a_full_base_takes_164_iron_or_emerald_blocks_partial_bases_can_b","满级底座需要 164 个铁块或绿宝石块，已有底座可续建。"),73,418,18,SUB);
+            p.label(t("ui.walk_to_highlighted_positions_switch_items_to_stop","自行走近高亮位置，切换物品停止。右键可正常放置。"),73,458,18,SUB);
+            p.label(t("ui.right_click_the_placed_beacon_to_choose_an_effect","完工后自动放上信标，右键信标自行选择效果。"),73,498,18,SUB);
         }
         if(formFeature.id().equals("reply") && section==0 && !prefs.replyOptions().rules.isEmpty())
-            p.label("捕获组示例：收到 hello Alex 时，(.+) 捕获 Alex，hi $1 就会变成 hi Alex。",73,575,16,SUB);
-        if(formOffset>0) configButton(p,"formPrevious",536,559,94,"上一页",()->formOffset-=5);
-        if(formOffset+5<rows.size()) configButton(p,"formNext",642,559,94,"下一页",()->formOffset+=5);
+            p.label(t("ui.example_captures_alex_from_hello_alex_hi_1_becomes_hi_alex","捕获组示例：收到 hello Alex 时，(.+) 捕获 Alex，hi $1 就会变成 hi Alex。"),73,575,16,SUB);
+        if(formOffset>0) configButton(p,"formPrevious",536,559,94,t("ui.previous","上一页"),()->formOffset-=5);
+        if(formOffset+5<rows.size()) configButton(p,"formNext",642,559,94,t("ui.next","下一页"),()->formOffset+=5);
     }
 
     void configRow(Pen p,Row row,int i,int y) {
@@ -938,7 +953,19 @@ public final class Hub {
             resets.add(new ResetArea(new Rectangle(left,y-24,right-left,48),()->resetRow(row,i,second),
                 row instanceof TextList list && !list.get().get().isEmpty() ||
                 row instanceof Trash trash && !trash.get().get().isEmpty()));
-        if(!(row instanceof Trial)) p.label(row.label(),left+17,y,18,INK);
+        int labelRight = switch (row) {
+            case Toggle ignored -> 627;
+            case Key ignored -> 501;
+            case Numeric n -> n.slider() ? n.sliderX() : n.fieldX() - (n.max()<1_000_000 ? 0 : 48);
+            case Choice ignored -> right==737?507:175;
+            case MultiChoice ignored -> 507;
+            case Trash ignored -> 507;
+            case TextList ignored -> right==737?507:175;
+            case Text ignored -> 175;
+            case Actions a -> (second?728:722)-a.buttons().size()*(second?90:108);
+            default -> right;
+        };
+        if(!(row instanceof Trial)) p.label(p.fit(row.label(),labelRight-left-25,18,false),left+17,y,18,INK);
         String id="config"+i+(second?"b":"");
         if(row instanceof Toggle t) {
             toggleSwitch(p,674,y,t.get().getAsBoolean(),target(id,627,y-23,109,46,()->{
@@ -961,11 +988,21 @@ public final class Hub {
                 p.fill(oval(x-7+fill,y-7,14,14),hot?ON:ACCENT);
             }
             int extra=n.slider() || n.max()<1_000_000 ? 0 : 48;
-            field(p,id,n,n.text(),n.unit(),n.fieldX()-extra,y,102+extra);
+            String unit=switch(n.unit()) {
+                case "格" -> dev.momohub.Texts.t("unit.blocks","格");
+                case "秒" -> dev.momohub.Texts.t("unit.seconds","秒");
+                case "时" -> dev.momohub.Texts.t("unit.hours","时");
+                case "列" -> dev.momohub.Texts.t("unit.columns","列");
+                case "块" -> t("unit.blocks_count","块");
+                case "个" -> t("unit.items","个");
+                case "点" -> t("unit.health","点");
+                default -> n.unit();
+            };
+            field(p,id,n,n.text(),unit,n.fieldX()-extra,y,102+extra);
             if(n.action()!=null) {
                 boolean hot=target(id+"action",620,y-18,102,36,()->{ n.action().run().run(); save(); });
                 p.fill(round(620,y-18,102,36,10),hot?ON:ACCENT);
-                p.center(n.action().title(),671,y,17,0xFFFFFF);
+                p.center(p.fit(n.action().title(),91,17,true),671,y,17,0xFFFFFF);
             }
         } else if(row instanceof Choice choice) {
             int x=right==737?507:175;
@@ -974,15 +1011,15 @@ public final class Hub {
             configButton(p,id,x,y-18,right-x-15,label,()->edit(choice));
             if(right<737) DOWN.at(p,right-34,y,16,SUB);
         } else if(row instanceof MultiChoice choice) {
-            configButton(p,id,507,y-18,215,"已选 "+choice.get().get().size()+"/"+choice.labels().size(),()->edit(choice));
+            configButton(p,id,507,y-18,215,t("common.selected_of","已选 %s/%s",choice.get().get().size(),choice.labels().size()),()->edit(choice));
         } else if(row instanceof Trash trash) {
             int count=trash.get().get().size();
-            configButton(p,id,507,y-18,215,count==0?"选择物品":"已选 "+count+" 项",()->edit(trash));
+            configButton(p,id,507,y-18,215,count==0?t("ui.select_item","选择物品"):t("common.selected","已选 %s 项",count),()->edit(trash));
         } else if(row instanceof TextList list) {
             var items=list.get().get();
             int x=right==737?507:175;
-            String label=items.size()+" 项";
-            if(right<737) label=items.isEmpty()?"添加回复":items.size()==1?items.getFirst():label+" · "+items.getFirst();
+            String label=t("common.entry_count","%s 项",items.size());
+            if(right<737) label=items.isEmpty()?t("ui.add_reply","添加回复"):items.size()==1?items.getFirst():label+" · "+items.getFirst();
             configButton(p,id,x,y-18,right-x-15,label,()->edit(list));
         } else if(row instanceof Text text) {
             String value=text.get().get();
@@ -995,7 +1032,7 @@ public final class Hub {
                 x+=step;
             }
         } else if(row instanceof Trial trial) {
-            configButton(p,id,left+12,y-18,right-left-27,"预览回复",()->edit(trial));
+            configButton(p,id,left+12,y-18,right-left-27,t("ui.preview_reply","预览回复"),()->edit(trial));
         }
     }
 
@@ -1019,16 +1056,17 @@ public final class Hub {
         p.fill(round(x,y-18,w,36,10),editing?col(0xFFFFFF):alpha(ON,hot?36:18));
         if(editing) {
             p.line(round(x,y-18,w,36,10),editError.isEmpty()?ON:0xBD3652,1.5);
-            int reserved=unit.isEmpty()?0:24;
+            int unitWidth=unit.isEmpty()?0:p.width(unit,16,false);
+            int reserved=unitWidth==0?0:unitWidth+8;
             if(!editError.isEmpty() && row instanceof Text) {
                 reserved=p.width(editError,15,false)+15;
                 p.label(editError,x+w-reserved,y,15,0xAB334F);
             }
             input(p,x+10,y,w-20-reserved,"");
-            if(!unit.isEmpty()) p.label(unit,x+w-27,y,16,SUB);
+            if(!unit.isEmpty()) p.label(unit,x+w-unitWidth-10,y,16,SUB);
             if(!editError.isEmpty() && row instanceof Numeric) p.label(p.fit(editError,236,15,false),95,y+17,15,0xAB334F);
         } else {
-            String label=value.isBlank()?"点击填写":value+(unit.isEmpty()?"":" "+unit);
+            String label=value.isBlank()?t("ui.click_to_enter","点击填写"):value+(unit.isEmpty()?"":" "+unit);
             p.center(p.fit(label,w-14,17,true),x+w/2,y,17,value.isBlank()?MUTED:hot?ON:INK);
         }
     }
@@ -1131,7 +1169,7 @@ public final class Hub {
         if(editor instanceof Numeric number) {
             if(draft.isBlank()) { editor=null; return; }
             try { number.set().accept(number.parse(draft)); }
-            catch(IllegalArgumentException e) { editError="请输入数字"; return; }
+            catch(IllegalArgumentException e) { editError=t("ui.enter_a_number","请输入数字"); return; }
             editor=null;
             if(page!=2) save();
         } else if(editor instanceof TextList list && !draft.isBlank()) {

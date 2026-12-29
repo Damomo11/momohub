@@ -9,6 +9,7 @@ import java.nio.charset.StandardCharsets;
 
 /** A data-only extension. No downloaded class is ever loaded. */
 public final class Atlas {
+    private static final int ARRIVAL_RADIUS=50;
     public record Group(String dimension,String name,String key,boolean biome,int count) {}
     public record Definition(int schema,String id,String name,String version,List<Group> groups,String tradeEntity) {}
     public record Point(String key,String name,int x,int y,int z,int region) {
@@ -16,7 +17,7 @@ public final class Atlas {
         public String coords() { return x+"   "+(region<0?y+"   ":"")+z; }
         public String token() { return key+"@"+(region<0?x+","+y+","+z:"r"+region); }
         public boolean reached(double px,double pz) {
-            return region<0 ? distance(px,pz)<=16 : Math.floor(px/64)==Math.floor(x/64.0) && Math.floor(pz/64)==Math.floor(z/64.0);
+            return distance(px,pz)<=ARRIVAL_RADIUS;
         }
     }
     private static final String RESOURCE="[a-z0-9_.-]+:[a-z0-9_./-]+";

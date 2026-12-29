@@ -2,6 +2,7 @@ package dev.momohub.plugin;
 
 import com.google.gson.Gson;
 import dev.momohub.plugin.Atlas.*;
+import dev.momohub.ui.IslandArt;
 import java.io.*;
 import java.nio.file.*;
 import java.util.*;
@@ -136,19 +137,19 @@ class PluginTest {
         n.search(n.groups().getFirst(),true);
         waitFor(store,()->n.loading);
         assertEquals(10,n.plan.size());
-        assertEquals(50,n.plan.getFirst().x());
+        assertEquals(100,n.plan.getFirst().x());
         n.track(n.plan);
         n.star(n.stops().getFirst());
         n.first(n.stops().getLast());
-        assertEquals(500,n.stops().getFirst().x());
+        assertEquals(550,n.stops().getFirst().x());
         n.skip(n.stops().getFirst());
         store.position("test",WORLD,50,0);
         assertEquals(8,n.stops().size());
         assertEquals(1,n.favorites().size());
         n.search(n.groups().getFirst(),false);
         waitFor(store,()->n.loading);
-        assertEquals(100,n.results.getFirst().x());
-        assertTrue(n.results.stream().noneMatch(p->p.x()==500));
+        assertEquals(150,n.results.getFirst().x());
+        assertTrue(n.results.stream().noneMatch(p->p.x()==550));
         store.position("test","minecraft:the_end",50,0);
         assertTrue(store.active.stops().isEmpty());
         store.position("elsewhere",WORLD,50,0);
@@ -164,6 +165,32 @@ class PluginTest {
         assertFalse(Files.exists(root.resolve("sample.mhp")));
         assertNull(store.active);
     }
+    @Test void arrivesAtFiftyBlocksAndContinuesToTheNextStop() throws Exception {
+        var store=fixture();
+        var nav=store.open("sample");
+        var first=new Point("test:one","结构",100,64,100,-1);
+        var next=new Point("test:two","群系",224,0,96,1);
+        nav.track(List.of(first,next));
+
+        store.position("test",WORLD,69.9,60);
+        assertEquals(List.of(first,next),nav.stops());
+        store.position("test",WORLD,70,60);
+        assertEquals(List.of(next),nav.stops());
+        assertEquals(1,nav.visitedCount());
+        store.position("test",WORLD,174,96);
+        assertTrue(nav.stops().isEmpty());
+        assertEquals(2,nav.visitedCount());
+        assertEquals("100 64 100",nav.clipboardCoords(first,70));
+        assertEquals("224 -20 96",nav.clipboardCoords(next,-20));
+    }
+    @Test void islandCoordinatesHaveTheirOwnClickTarget() {
+        double y=IslandArt.HEADER+IslandArt.ROW*1.5;
+        assertEquals(IslandArt.COPY_HIT+1,IslandArt.hit(184,y,2));
+        assertEquals(IslandArt.COPY_HIT+1,IslandArt.hit(330,y,2));
+        assertEquals(1,IslandArt.hit(376,y,2));
+        assertEquals(IslandArt.SKIP_HIT+1,IslandArt.hit(421,y,2));
+        assertEquals(-1,IslandArt.hit(184,y,1));
+    }
     @Test void followsRoutesAcrossOverworldAndNetherWithoutCompletingProjectedStops() throws Exception {
         var store=fixture();
         var overworld=store.open("sample");
@@ -174,6 +201,7 @@ class PluginTest {
         assertEquals(WORLD,projected.dimension);
         assertEquals(-101,projected.display(target).x());
         assertEquals(200,projected.display(target).z());
+        assertEquals("-101 62 200",projected.clipboardCoords(target,62));
         assertEquals(List.of(target),projected.stops());
 
         var nether=store.active;
@@ -229,7 +257,7 @@ class PluginTest {
         var nav=store.open("sample");
         nav.count(23);
         nav.star(at(200,0));
-        nav.add(at(50,0));
+        nav.add(at(100,0));
         nav.island(false);
         store.close();
         running=new Plugins(root);
@@ -247,7 +275,7 @@ class PluginTest {
         waitFor(store,()->n.loading);
         assertEquals(2,n.results.size());
         assertEquals(-96,n.results.getFirst().x());
-        assertTrue(n.results.getFirst().reached(-65,10));
-        assertFalse(n.results.getFirst().reached(-64,10));
+        assertTrue(n.results.getFirst().reached(-46,32));
+        assertFalse(n.results.getFirst().reached(-45,32));
     }
 }

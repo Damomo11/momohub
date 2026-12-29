@@ -1,5 +1,7 @@
 package dev.momohub.assist.runtime;
 
+import static dev.momohub.Texts.t;
+
 import dev.momohub.platform.ScreenCompat;
 import dev.momohub.assist.BeaconPlan;
 import dev.momohub.vault.runtime.VaultClient;
@@ -24,9 +26,9 @@ record BeaconOverlay(GuiGraphicsExtractor g,GameRenderer renderer,Vec3 eye,Vecto
         if(plan.obstruction!=null) overlay.box(plan.obstruction,0,0xFFFF6459);
         else if(plan.target!=null) overlay.box(plan.target,0,0xFFFFCC58);
         var font=client.font;
-        String title=active?"信标 · "+(plan.layer==4?"顶部":"第 "+(plan.layer+1)+" 层")
-            +" · "+(BeaconPlan.BASE.size()-plan.remaining)+"/164":"满级信标 · 9×9 底面 · 高 5 格";
-        String info=plan.status+(plan.warning || active?"":" · 中键开工");
+        String title=active?t("beacon.progress_title","信标 · %s",plan.layer==4?t("ui.top","顶部"):t("beacon.layer","第 %s 层",plan.layer+1))
+            +" · "+(BeaconPlan.BASE.size()-plan.remaining)+"/164":t("ui.full_beacon_9_9_base_5_blocks_high","满级信标 · 9×9 底面 · 高 5 格");
+        String info=plan.status+(plan.warning || active?"":t("ui.middle_click_to_start"," · 中键开工"));
         int y=Math.max(8,g.guiHeight()-85);
         g.text(font,title,(g.guiWidth()-font.width(title))/2,y,0xFFAAFFEB,true);
         g.text(font,info,(g.guiWidth()-font.width(info))/2,y+12,plan.warning?0xFFFFA28F:0xFFFFFFFF,true);

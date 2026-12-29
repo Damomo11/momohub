@@ -4,6 +4,7 @@ import dev.momohub.camera.camera.CameraState;
 import dev.momohub.camera.movement.BodyWalkController;
 import dev.momohub.soul.SoulEngine;
 import dev.momohub.soul.SoulOptions;
+import static dev.momohub.Texts.t;
 
 public final class Configs implements SoulEngine {
     public static SoulOptions options=new SoulOptions();
@@ -15,11 +16,12 @@ public final class Configs implements SoulEngine {
         options=settings;
         settings.reachLabel=()->{
             var player=net.minecraft.client.Minecraft.getInstance().player;
-            return player==null?"进入世界后读取":String.format(java.util.Locale.ROOT,
-                "方块 %.2f 格 · 实体 %.2f 格",player.blockInteractionRange(),player.entityInteractionRange());
+            return player==null?t("store.join_for_reach","进入世界后读取"):
+                t("soul.reach","方块 %s 格 · 实体 %s 格",decimal(player.blockInteractionRange()),decimal(player.entityInteractionRange()));
         };
         save=persist;
     }
+    private static String decimal(double value) { return String.format(java.util.Locale.ROOT,"%.2f",value); }
     public static void setSpeed(double value) {
         options.speed=(int)Math.round(value*100);
         saveAt=System.nanoTime()+350_000_000L;

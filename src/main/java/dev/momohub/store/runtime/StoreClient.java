@@ -1,5 +1,7 @@
 package dev.momohub.store.runtime;
 
+import static dev.momohub.Texts.t;
+
 import dev.momohub.platform.ScreenCompat;
 import dev.momohub.Preferences;
 import dev.momohub.platform.ContainerGuard;
@@ -17,7 +19,6 @@ import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.core.BlockPos;
-import net.minecraft.core.Direction;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.InteractionHand;
@@ -46,6 +47,7 @@ public final class StoreClient {
     private final Map<BlockPos,Integer> sent=new LinkedHashMap<>();
     private int tick,timeout,total,missed;
     private StoreCache.Scan scan;
+    private StoreRoute route;
     private boolean remote,handshake;
     private BlockPos current;
     private Iterator<BlockPos> looseTargets=Collections.emptyIterator();
@@ -102,6 +104,9 @@ public final class StoreClient {
         return player!=null && player.isAlive() && !player.isSpectator() && player.containerMenu==player.inventoryMenu
             ?store.walk.input(player):null;
     }
+    public static boolean walkJump() {
+        return live!=null && live.walk.jump(live.owner);
+    }
     private StoreClient(Minecraft mc) {
         client=mc;
         level=mc.level;
@@ -116,7 +121,7 @@ public final class StoreClient {
     public static int sync(int radius) {
         var client=Minecraft.getInstance();
         if(client.player==null || client.level==null || client.gameMode==null || client.player.isSpectator() || prefs.active("soul")) {
-            ScreenCompat.overlay(client,Component.literal("请先回到玩家视角"),false);
+            ScreenCompat.overlay(client,Component.literal(t("common.return_to_player_view","请先回到玩家视角")),false);
             return 0;
         }
         if(live!=null && live.busy()) return 0;
@@ -129,7 +134,7 @@ public final class StoreClient {
         if(client.level==null || client.player==null || client.gameMode==null) return;
         if(!prefs.active("store")) {
             requested=0;
-            if(live!=null && live.busy()) live.finish("操作已停止");
+            if(live!=null && live.busy()) live.finish(t("ui.stopped","操作已停止"));
             if(live!=null && ScreenCompat.current(client)==live.view && live.view!=null) ScreenCompat.set(client,null);
             return;
         }
@@ -144,30 +149,30 @@ public final class StoreClient {
                 cache.barrels.putAll(loaded);
                 loaded.clear();
                 ready=true;
-                if(cache.unavailable()>0) message(cache.unavailable()+" 格物品暂不可识别，已保留原数据");
+        if(cache.unavailable()>0) message(t("store.unknown_slots","%s 格物品暂不可识别，已保留原数据",cache.unavailable()));
             }
-            catch(RuntimeException ex) { broken=true; message("缓存读取失败，已保留原文件，请查看日志"); }
+            catch(RuntimeException ex) { broken=true; message(t("ui.could_not_read_the_cache_the_file_was_kept_see_the_log","缓存读取失败，已保留原文件，请查看日志")); }
         }
         if(broken) {
-            if(requested>0) message("缓存读取失败，已保留原文件，请查看日志");
+            if(requested>0) message(t("ui.could_not_read_the_cache_the_file_was_kept_see_the_log","缓存读取失败，已保留原文件，请查看日志"));
             requested=0;
             return;
         }
         if(!ready) return;
-        if(cache.hadError()) message("木桶缓存读写失败，请检查本地文件");
+        if(cache.hadError()) message(t("ui.could_not_read_or_write_the_barrel_cache","木桶缓存读写失败，请检查本地文件"));
         if(requested>0) {
             int radius=requested;
             requested=0;
-            if(!prefs.automation.available(STORE)) message("其他自动化任务正在操作物品");
+            if(!prefs.automation.available(STORE)) message(t("ui.another_task_is_handling_items","其他自动化任务正在操作物品"));
             else if(client.player.containerMenu==client.player.inventoryMenu && client.player.isAlive() && prefs.automation.acquire(STORE)) scan(radius);
-            else message("请先关闭容器");
+            else message(t("ui.close_the_container_first","请先关闭容器"));
         }
         if(!busy()) {
             if(ScreenCompat.current(client)!=view) view=null;
             return;
         }
         if(!prefs.automation.owns(STORE) || ScreenCompat.current(client)!=view || !client.player.isAlive() || client.player.isSpectator() || prefs.active("soul")) {
-            finish("已停止");
+            finish(t("ui.stopped_2","已停止"));
             return;
         }
         if(remote) { pump(); return; }
@@ -193,16 +198,16 @@ public final class StoreClient {
             timeout=tick+50;
             if(!loan.open(client,menu)) {
                 opened=menu==client.player.inventoryMenu?null:menu;
-                returnBox("取盒未确认，请检查背包");
+                returnBox(t("ui.box_withdrawal_unconfirmed_check_your_inventory","取盒未确认，请检查背包"));
             }
             return;
         }
         if(opened!=null) {
-            if(client.player.containerMenu!=opened) { finish("木桶已关闭，请重试"); return; }
+            if(client.player.containerMenu!=opened) { finish(t("ui.the_barrel_closed_try_again","木桶已关闭，请重试")); return; }
             if(received) handleMenu();
             else if(tick>=timeout) {
-                if(loan!=null && loan.phase==BoxTransfer.Phase.EXTRACT) returnBox("未收到盒内数据");
-                else finish("未收到木桶数据");
+                if(loan!=null && loan.phase==BoxTransfer.Phase.EXTRACT) returnBox(t("ui.no_shulker_box_contents_received","未收到盒内数据"));
+                else finish(t("ui.no_barrel_contents_received","未收到木桶数据"));
             }
             return;
         }
@@ -215,28 +220,26 @@ public final class StoreClient {
                         openBoxInBarrelView=false;
                         loan.wait=0;
                         loan.phase=BoxTransfer.Phase.OPEN;
-                    } else returnBox(restored?"服务器未开启快捷潜影盒":"开盒未确认，请检查物品");
-                } else if(confirm || loan!=null) finish("未确认本次存取，请重新同步");
-                else finish("等待木桶超时，已停止以免错认延迟打开的容器");
+                    } else returnBox(restored?t("ui.the_server_does_not_support_quick_shulker_access","服务器未开启快捷潜影盒"):t("ui.box_opening_unconfirmed_check_your_items","开盒未确认，请检查物品"));
+                } else if(confirm || loan!=null) finish(t("ui.transfer_unconfirmed_resync_storage","未确认本次存取，请重新同步"));
+                else finish(t("ui.timed_out_waiting_for_the_barrel","等待木桶超时，已停止以免错认延迟打开的容器"));
             }
             return;
         }
         if(client.player.containerMenu!=client.player.inventoryMenu || !client.player.inventoryMenu.getCarried().isEmpty()) {
-            finish("请先关闭其他容器");
+            finish(t("ui.close_the_other_container_first","请先关闭其他容器"));
             return;
         }
         if(!level.hasChunkAt(current) || !level.getBlockState(current).is(Blocks.BARREL)) {
-            if(level.hasChunkAt(current)) {
-                if(scan!=null) scan.missing(current);
-                else cache.remove(current);
-            }
+            if(scan==null && level.hasChunkAt(current)) cache.remove(current);
             skip(); return;
         }
         double reach=BarrelBuilder.reach(client,prefs);
-        var hit=StoreWalk.barrelHit(client.player,client.player.getEyePosition(),current,reach);
+        if(route==null) route=new StoreRoute(cache.barrels.keySet(),owner.blockPosition(),owner.getDirection());
+        var hit=StoreWalk.barrelHit(owner,owner.getEyePosition(),current,reach,route);
         if(travel.moving() || hit==null) {
             if(prefs.store.cushion && !walk.moving() && travel.step(client,current,reach)) return;
-            if(!walk.step(client,current,reach)) skip();
+            if(!walk.step(client,current,reach,route)) skip();
             return;
         }
         walk.stop();
@@ -253,7 +256,7 @@ public final class StoreClient {
     }
 
     private void message(String text) {
-        ScreenCompat.overlay(client,Component.literal("木桶仓库 · "+text),false);
+        ScreenCompat.overlay(client,Component.literal(t("store.status","木桶仓库 · %s",text)),false);
     }
     private void show() {
         view=new StoreScreen(this,prefs.scale);
@@ -271,18 +274,17 @@ public final class StoreClient {
                     if(p.distSqr(origin)<=r2 && chunk.getBlockState(p).is(Blocks.BARREL)) found.add(p.immutable());
                 }
             }
-        found.sort(Comparator.comparingDouble(origin::distSqr));
-        warehouse=found.stream().map(cache.barrels::get).filter(Objects::nonNull)
-            .map(StoreCache.Barrel::warehouse).findFirst().orElse(origin.asLong());
+        if(!cache.barrels.isEmpty()) warehouse=cache.barrels.values().iterator().next().warehouse();
+        else warehouse=origin.asLong();
         scan=cache.new Scan(warehouse);
-        for(var p:cache.barrels.keySet())
-            if(p.distSqr(origin)<=r2 && level.hasChunkAt(p) && !level.getBlockState(p).is(Blocks.BARREL)) scan.missing(p);
+        route=new StoreRoute(found,origin,owner.getDirection());
         targets.addAll(found);
         total=targets.size(); missed=0;
         note="";
         show();
         if(total==0) { complete(); return; }
         remote=prefs.store.servux && StoreServux.start();
+        if(!remote) route.order(targets,origin);
         handshake=remote;
         timeout=remote?tick+65:0;
     }
@@ -290,7 +292,7 @@ public final class StoreClient {
         if(handshake && tick<timeout) return;
         if(handshake) {
             if(StoreServux.nextChannel()) timeout=tick+65;
-            else stopRemote();
+            else fallbackToLocal();
             return;
         }
         for(var it=sent.entrySet().iterator();it.hasNext();) {
@@ -302,14 +304,18 @@ public final class StoreClient {
         for(int i=0;i<12 && sent.size()<96 && !targets.isEmpty();i++) {
             BlockPos pos=targets.remove();
             sent.put(pos,tick+80);
-            if(!StoreServux.request(pos)) { stopRemote(); return; }
+            if(!StoreServux.request(pos)) { fallbackToLocal(); return; }
         }
         if(targets.isEmpty() && sent.isEmpty()) {
             if(!fallback.isEmpty() && StoreServux.nextChannel()) {
                 targets.addAll(fallback); fallback.clear();
                 handshake=true; timeout=tick+65;
-            } else stopRemote();
+            } else fallbackToLocal();
         }
+    }
+    private void fallbackToLocal() {
+        stopRemote();
+        route.order(targets,owner.blockPosition());
     }
     private void stopRemote() {
         StoreServux.stop();
@@ -371,7 +377,7 @@ public final class StoreClient {
 
     private void handleMenu() {
         if(!opened.getCarried().isEmpty() || !level.getBlockState(current).is(Blocks.BARREL)) {
-            finish("容器状态已改变"); return;
+            finish(t("ui.the_container_changed","容器状态已改变")); return;
         }
         var stacks=Stock.read(opened);
         if(unpacking) { handleBox(stacks); return; }
@@ -384,7 +390,7 @@ public final class StoreClient {
         if(confirm) {
             cache.update(current,warehouse,stacks);
             int delta=deposit?actual-before:before-actual;
-            if(delta!=planned) { finish("物品数量已变化，请核对库存"); return; }
+            if(delta!=planned) { finish(t("ui.the_item_count_changed_check_your_stock","物品数量已变化，请核对库存")); return; }
             moved+=delta;
             if(moved>=wanted) complete();
             else if(whole && moved==boxedUnits) {
@@ -416,7 +422,7 @@ public final class StoreClient {
             planned+=amount;
             if(moved+planned<(whole?boxedUnits:wanted)) return;
         }
-        if(planned==0 && whole && client.player.getInventory().getFreeSlot()<0) finish(result()+" · 背包已满");
+        if(planned==0 && whole && client.player.getInventory().getFreeSlot()<0) finish(result()+" · "+t("ui.inventory_full","背包已满"));
         else if(planned==0) next();
         else {
             // Re-open to read server state instead of persisting local click predictions.
@@ -444,7 +450,7 @@ public final class StoreClient {
     private void handleBox(List<ItemStack> stacks) {
         if(loan!=null && loan.phase==BoxTransfer.Phase.EXTRACT) {
             if(loan.extracted==0 && !ContainerGuard.matchesBox(loan.box,i->opened.getSlot(i).getItem())) {
-                finish("潜影盒内容不符，已停止，请检查背包");
+                finish(t("ui.shulker_contents_changed_check_your_inventory","潜影盒内容不符，已停止，请检查背包"));
                 return;
             }
             if(cancelling || loan.extract(client,opened)) returnBox(loan.error);
@@ -454,17 +460,17 @@ public final class StoreClient {
         if(loan==null) {
             if(!containsPacked(stacks)) { next(); return; }
             loan=BoxTransfer.take(client,opened,key,wanted-moved);
-            if(loan==null) { finish(result()+" · 拆盒需预留空位"); return; }
+        if(loan==null) { finish(result()+" · "+t("ui.leave_a_free_inventory_slot","拆盒需预留背包空位")); return; }
             if(!openBoxInBarrelView) closeMenu();
         } else if(loan.phase==BoxTransfer.Phase.RETURN) {
-            if(!loan.putBack(client,opened)) { finish("盒子未放回，请检查背包"); return; }
+            if(!loan.putBack(client,opened)) { finish(t("ui.box_not_returned_check_your_inventory","盒子未放回，请检查背包")); return; }
             closeMenu();
         } else if(loan.phase==BoxTransfer.Phase.VERIFY) {
-            if(!loan.verified(client,stacks)) { finish("回盒未确认，请检查木桶"); return; }
+            if(!loan.verified(client,stacks)) { finish(t("ui.box_return_unconfirmed_check_the_barrel","回盒未确认，请检查木桶")); return; }
             moved+=loan.extracted;
             String reason=loan.error;
             loan=null;
-            if(cancelling || !reason.isEmpty()) { finish(cancelling?"已停止，盒子已放回":reason); return; }
+            if(cancelling || !reason.isEmpty()) { finish(cancelling?t("ui.stopped_box_returned","已停止，盒子已放回"):reason); return; }
             if(moved>=wanted) complete();
             else if(!containsPacked(stacks)) next();
         }
@@ -474,12 +480,12 @@ public final class StoreClient {
         if(batchTotal>0) {
             if(moved==wanted) batchDone++;
             if(!batch.isEmpty()) { next(); targets.clear(); startBatchItem(); return; }
-            finish("已存入 "+batchDone+" / "+batchTotal+" 种物品"); return;
+            finish(t("store.deposited_batch","已存入 %s / %s 种物品",batchDone,batchTotal)); return;
         }
         finish(result());
     }
     private void skip() {
-        if(confirm || loan!=null) { finish("无法复核存取，请重新同步"); return; }
+        if(confirm || loan!=null) { finish(t("ui.could_not_verify_transfer_resync_storage","无法复核存取，请重新同步")); return; }
         missed++;
         next();
     }
@@ -489,20 +495,21 @@ public final class StoreClient {
         current=null; confirm=false; planned=0;
     }
     private String result() {
-        if(scan!=null) return total==0?"范围内没有木桶":
-            "已同步 "+scan.index.size+" 个木桶"+(missed==0?"":"，未读取 "+missed+" 个");
-        return (deposit?"已存入 ":"已取出 ")+moved+" / "+wanted+
-            (moved<wanted && missed>0?" · 部分木桶未能打开":"");
+        if(scan!=null) return total==0?t("ui.no_barrels_in_range","范围内没有木桶"):
+            t("store.synced","已同步 %s 个木桶",scan.index.size)+(missed==0?"":t("store.unread","，未读取 %s 个",missed));
+        return (deposit?t("store.deposited","已存入 %s / %s",moved,wanted):t("store.withdrawn","已取出 %s / %s",moved,wanted))+
+            (moved<wanted && missed>0?t("store.some_barrels_missed"," · 部分木桶未能打开"):"");
     }
     private void finish(String text) {
         if(loan!=null) {
             if(loan.phase==BoxTransfer.Phase.WAIT) restoreBoxClick();
-            if(loan.phase!=BoxTransfer.Phase.VERIFY) message("回盒中断，请检查背包");
+            if(loan.phase!=BoxTransfer.Phase.VERIFY) message(t("ui.box_return_interrupted_check_your_inventory","回盒中断，请检查背包"));
         }
         loan=null; unpacking=allowUnpack=cancelling=false;
         batch.clear(); batchTotal=batchDone=0;
         // Cancelled local click predictions are not a confirmed server snapshot.
         looseTargets=Collections.emptyIterator();
+        if(scan!=null && scan.index!=cache.index(warehouse)) route=null;
         stopRemote();
         travel.cancel(client);
         next();
@@ -514,7 +521,7 @@ public final class StoreClient {
     }
     boolean cancel() {
         if(loan!=null) { cancelling=true; return false; }
-        if(busy()) finish("已停止");
+        if(busy()) finish(t("ui.stopped_2","已停止"));
         return true;
     }
     boolean showBoxes() { return prefs.store.showBoxes; }
@@ -524,11 +531,11 @@ public final class StoreClient {
     StoreIndex index() { return scan!=null?scan.index:cache.index(warehouse); }
     boolean busy() { return scan!=null || key!=null; }
     String status() {
-        if(scan!=null) return (handshake?"连接 Servux":remote?"Servux 同步":
-            travel.moving() || walk.moving()?"移动中":"读取木桶")+"  "+(scan.index.size+missed)+" / "+total;
-        if(loan!=null) return cancelling?"停止中 · 正在归还潜影盒":
-            switch(loan.phase) { case OPEN,WAIT,EXTRACT -> "拆盒取货"; default -> "归还潜影盒"; };
-        if(key!=null) return (travel.moving() || walk.moving()?"移动中":deposit?"存入中":"取出中")+"  "+moved+" / "+wanted;
+        if(scan!=null) return (handshake?t("ui.connecting_to_servux","连接 Servux"):remote?t("ui.servux_sync","Servux 同步"):
+            travel.moving() || walk.moving()?t("ui.moving","移动中"):t("ui.reading_barrels_2","读取木桶"))+"  "+(scan.index.size+missed)+" / "+total;
+        if(loan!=null) return cancelling?t("ui.stopping_returning_shulker","停止中 · 正在归还潜影盒"):
+            switch(loan.phase) { case OPEN,WAIT,EXTRACT -> t("ui.unpacking_shulker","拆盒取货"); default -> t("ui.returning_shulker","归还潜影盒"); };
+        if(key!=null) return (travel.moving() || walk.moving()?t("ui.moving","移动中"):deposit?t("ui.depositing","存入中"):t("ui.withdrawing","取出中"))+"  "+moved+" / "+wanted;
         return note;
     }
     List<StoreCache.Barrel> barrels() {
@@ -551,11 +558,11 @@ public final class StoreClient {
         if(client.level!=level || client.player!=owner || !owner.isAlive() || owner.isSpectator()
             || owner.containerMenu!=owner.inventoryMenu || !owner.inventoryMenu.getCarried().isEmpty()
             || ScreenCompat.current(client)!=view || prefs.active("soul")) {
-            note="请先回到玩家视角并关闭其他容器";
+            note=t("ui.return_to_player_view_and_close_other_containers","请先回到玩家视角并关闭其他容器");
             return false;
         }
         if(prefs.automation.acquire(STORE)) return true;
-        note="其他自动化任务正在操作物品";
+        note=t("ui.another_task_is_handling_items","其他自动化任务正在操作物品");
         return false;
     }
     private void startBatchItem() {
@@ -572,10 +579,10 @@ public final class StoreClient {
             int rest=quantity-boxedUnits;
             int reserve=rest>index().loose.getOrDefault(stock,0)?1:0;
             if(Stock.freeSlots(inv)<boxes+reserve || stock.player(inv,true)-(boxes+reserve)*stock.sample().getMaxStackSize()<rest) {
-                finish("背包空间不足"); return;
+                finish(t("ui.not_enough_inventory_space","背包空间不足")); return;
             }
         }
-        if(wanted<=0) { finish(put?"背包中没有该物品":"背包已满"); return; }
+        if(wanted<=0) { finish(put?t("ui.item_not_in_inventory","背包中没有该物品"):t("ui.inventory_full","背包已满")); return; }
         key=stock; deposit=put; moved=missed=planned=0;
         allowUnpack=!whole && !put && quick() && !showBoxes();
         var origin=client.player.blockPosition();
@@ -587,6 +594,6 @@ public final class StoreClient {
     }
     private void queueLoose(Stock stock,boolean put) {
         looseTargets=index().targets(stock,put,client.player.blockPosition());
-        if(!looseTargets.hasNext() && !allowUnpack && batchTotal==0) finish(put?"木桶已满":"没有库存");
+        if(!looseTargets.hasNext() && !allowUnpack && batchTotal==0) finish(put?t("ui.barrels_full","木桶已满"):t("ui.out_of_stock","没有库存"));
     }
 }

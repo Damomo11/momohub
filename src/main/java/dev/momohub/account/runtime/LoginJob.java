@@ -1,5 +1,7 @@
 package dev.momohub.account.runtime;
 
+import static dev.momohub.Texts.t;
+
 import dev.momohub.account.MicrosoftLogin;
 import dev.momohub.platform.ScreenCompat;
 import java.util.UUID;
@@ -33,7 +35,7 @@ final class LoginJob {
             } catch (Exception | LinkageError error) {
                 // Never pass a provider response, token or device code into a log or toast.
                 var failure = error instanceof MicrosoftLogin.Failure f ? f :
-                    new MicrosoftLogin.Failure("登录服务不可用，请稍后重试",
+                    new MicrosoftLogin.Failure(t("ui.sign_in_service_unavailable_try_again_later","登录服务不可用，请稍后重试"),
                         error instanceof com.mojang.authlib.exceptions.AuthenticationUnavailableException);
                 client.execute(() -> { if (active()) completed.accept(failure); });
             }

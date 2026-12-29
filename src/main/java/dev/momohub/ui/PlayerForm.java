@@ -1,5 +1,7 @@
 package dev.momohub.ui;
 
+import static dev.momohub.Texts.t;
+
 import dev.momohub.players.PlayerOptions;
 import dev.momohub.players.PlayerOptions.Detail;
 import dev.momohub.players.PlayerOptions.Slot;
@@ -16,27 +18,27 @@ final class PlayerForm {
 
     static ConfigForm create(PlayerOptions options) {
         return new ConfigForm(List.of(
-            new Section("外观", List.of(
-                new Toggle("隐藏头顶 ID", () -> options.hideId, value -> options.hideId = value),
-                selection("隐藏装备与物品", Slot.class, List.of("头盔", "胸甲", "护腿", "靴子", "副手物品", "主手物品"),
+            new Section(t("ui.appearance","外观"), List.of(
+                new Toggle(t("ui.hide_name_tags","隐藏头顶 ID"), () -> options.hideId, value -> options.hideId = value),
+                selection(t("ui.hide_gear_and_items","隐藏装备与物品"), Slot.class, List.of(t("ui.helmet","头盔"), t("ui.chestplate","胸甲"), t("ui.leggings","护腿"), t("ui.boots","靴子"), t("ui.offhand_item","副手物品"), t("ui.main_hand_item","主手物品")),
                     () -> options.hidden, value -> options.hidden = value),
-                new Toggle("显示头顶信息", () -> options.showInfo, value -> options.showInfo = value),
-                new Numeric("头顶信息大小", "%", PlayerOptions.MIN_LABEL_SCALE, PlayerOptions.MAX_LABEL_SCALE, 1, true,
+                new Toggle(t("ui.show_player_info","显示头顶信息"), () -> options.showInfo, value -> options.showInfo = value),
+                new Numeric(t("ui.player_info_size","头顶信息大小"), "%", PlayerOptions.MIN_LABEL_SCALE, PlayerOptions.MAX_LABEL_SCALE, 1, true,
                     () -> options.labelScale, value -> options.labelScale = value),
-                new Numeric("背景透明度", "%", 0, 100, 1, true,
+                new Numeric(t("ui.background_transparency","背景透明度"), "%", 0, 100, 1, true,
                     () -> options.backgroundTransparency, value -> options.backgroundTransparency = value))),
-            new Section("头顶信息", List.of(
-                new Choice("显示范围", List.of("仅准星指向", "显示全部"),
+            new Section(t("ui.player_info","头顶信息"), List.of(
+                new Choice(t("ui.visibility","显示范围"), List.of(t("ui.targeted_player_only","仅准星指向"), t("ui.show_all","显示全部")),
                     () -> options.showAll ? 1 : 0, value -> options.showAll = value == 1),
-                new MultiChoice("状态栏", List.of("生命", "延迟", "游戏模式", "距离"),
+                new MultiChoice(t("ui.hud","状态栏"), List.of(t("ui.health","生命"), t("ui.latency","延迟"), t("ui.game_mode","游戏模式"), t("ui.distance","距离")),
                     () -> selectedStats(options), indices -> {
                         for (int i = 0; i < STATS.size(); i++) options.setDetail(STATS.get(i), indices.contains(i));
                     }),
-                new Toggle("护甲图标与附魔", () -> options.details.contains(Detail.ARMOR),
+                new Toggle(t("ui.armor_and_enchantments","护甲图标与附魔"), () -> options.details.contains(Detail.ARMOR),
                     value -> options.setDetail(Detail.ARMOR, value)),
-                new Toggle("手持图标与附魔", () -> options.details.contains(Detail.HANDS),
+                new Toggle(t("ui.items_and_enchantments","手持图标与附魔"), () -> options.details.contains(Detail.HANDS),
                     value -> options.setDetail(Detail.HANDS, value)))),
-            new Section("按键", List.of(new Key("玩家显示开关", "players")))
+            new Section(t("ui.keys","按键"), List.of(new Key(t("ui.toggle_player_labels","玩家显示开关"), "players")))
         ));
     }
 

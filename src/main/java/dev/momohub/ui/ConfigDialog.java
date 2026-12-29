@@ -1,5 +1,7 @@
 package dev.momohub.ui;
 
+import static dev.momohub.Texts.t;
+
 import dev.momohub.ui.ConfigForm.*;
 import java.util.*;
 import static dev.momohub.ui.Hub.*;
@@ -49,12 +51,12 @@ final class ConfigDialog {
             int height=trashPanel.height();
             hub.box(p,228,83,604,height);
             trashPanel.paint(hub,p,trash,hub::save,hub::dismissEditor);
-            hub.editInput(p,257,137,358,"搜索名称、拼音、首字母或物品 ID");
-            if(!line.text().isEmpty()) hub.configButton(p,"trashResetSearch",627,138,106,"清除搜索",()->{
+            hub.editInput(p,257,137,358,t("ui.search_by_name_or_item_id","搜索名称、拼音、首字母或物品 ID"));
+            if(!line.text().isEmpty()) hub.configButton(p,"trashResetSearch",627,138,106,t("ui.clear_search","清除搜索"),()->{
                 line.reset("",false);
                 trashPanel.filter("");
             });
-            else p.label("点击分类展开",639,156,16,SUB);
+            else p.label(t("ui.expand_a_category","点击分类展开"),639,156,16,SUB);
             return;
         }
         hub.box(p,266,151,528,380);
@@ -64,11 +66,11 @@ final class ConfigDialog {
         hub.rule(p,299,226,453);
         if(editor instanceof TextList list) listEditor(p,list);
         else if(editor instanceof Trial trial) {
-            p.label("仅预览，不会发送",422,196,16,SUB);
-            hub.editInput(p,301,246,450,"输入测试内容");
+            p.label(t("ui.preview_only","仅预览，不会发送"),422,196,16,SUB);
+            hub.editInput(p,301,246,450,t("ui.enter_a_test_message","输入测试内容"));
             String draft=line.text();
             List<String> lines=draft.isEmpty()?List.of():trial.preview().apply(draft);
-            if(!draft.isEmpty()) p.label(lines.isEmpty()?"无匹配回复":"回复内容",306,313,16,SUB);
+            if(!draft.isEmpty()) p.label(lines.isEmpty()?t("ui.no_matching_replies","无匹配回复"):t("ui.reply","回复内容"),306,313,16,SUB);
             for(int i=listOffset;i<Math.min(lines.size(),listOffset+4);i++)
                 p.label(p.fit(lines.get(i),437,18,false),306,347+35*(i-listOffset),18,INK);
             listPaging(p,lines.size(),4);
@@ -79,14 +81,14 @@ final class ConfigDialog {
                 hub.save();
             });
         } else if(editor instanceof MultiChoice choice) {
-            p.label("已选 "+choice.get().get().size()+"/"+choice.labels().size(),303,490,17,SUB);
-            hub.configButton(p,"all",524,471,99,"全选",()->{
+            p.label(t("common.selected_of","已选 %s/%s",choice.get().get().size(),choice.labels().size()),303,490,17,SUB);
+            hub.configButton(p,"all",524,471,99,t("ui.select_all","全选"),()->{
                 Set<Integer> all=new LinkedHashSet<>();
                 for(int i=0;i<choice.labels().size();i++) all.add(i);
                 choice.set().accept(all);
                 hub.save();
             });
-            hub.configButton(p,"none",634,471,117,"取消全选",()->{choice.set().accept(Set.of());hub.save();});
+            hub.configButton(p,"none",634,471,117,t("ui.clear_all","取消全选"),()->{choice.set().accept(Set.of());hub.save();});
             optionRows(p,choice.labels(),choice.get().get(),index->{
                 var selected=new LinkedHashSet<>(choice.get().get());
                 if(!selected.remove(index)) selected.add(index);
@@ -129,7 +131,7 @@ final class ConfigDialog {
                 line.reset("",false);
                 hub.save();
             });
-            hub.configButton(p,"delete"+i,688,y,63,"删除",()->{
+            hub.configButton(p,"delete"+i,688,y,63,t("ui.delete","删除"),()->{
                 var changed=new ArrayList<>(list.get().get());
                 changed.remove(index);
                 list.set().accept(List.copyOf(changed));
@@ -139,15 +141,15 @@ final class ConfigDialog {
                 hub.save();
             });
         }
-        hub.editInput(p,299,420,342,"新增条目");
+        hub.editInput(p,299,420,342,t("ui.new_entry","新增条目"));
         if(!editError.isEmpty()) p.label(editError,526,490,15,0xAB334F);
-        hub.configButton(p,"editSave",650,420,101,listIndex<0?"添加":"保存",()->commit(list));
+        hub.configButton(p,"editSave",650,420,101,listIndex<0?t("ui.add","添加"):t("ui.save","保存"),()->commit(list));
         listPaging(p,items.size(),4);
     }
 
     private void listPaging(Pen p,int size,int count) {
-        if(listOffset>0) hub.configButton(p,"previous",299,475,95,"上一页",()->listOffset-=count);
-        if(listOffset+count<size) hub.configButton(p,"next",405,475,95,"下一页",()->listOffset+=count);
+        if(listOffset>0) hub.configButton(p,"previous",299,475,95,t("ui.previous","上一页"),()->listOffset-=count);
+        if(listOffset+count<size) hub.configButton(p,"next",405,475,95,t("ui.next","下一页"),()->listOffset+=count);
     }
 
     void commit(TextList list) {

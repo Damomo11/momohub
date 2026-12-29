@@ -1,5 +1,7 @@
 package com.autocarpet;
 
+import static dev.momohub.Texts.t;
+
 import com.autocarpet.carto.CartoItems;
 import com.autocarpet.carto.CartographerModule;
 import com.autocarpet.carto.CartographerModule.State;
@@ -56,7 +58,7 @@ final class MapReview {
         var schematic=(BlockGetter)SCHEMATIC.get(module);
         var center=module.debugMapCenter();
         if(id==null || schematic==null || center==null) {
-            stop("无法读取本次地图或投影，已停止制图");
+            stop(t("carpet.map_invalid","无法读取本次地图或投影，已停止制图"));
             return;
         }
         byte[] pixels=new byte[SIZE*SIZE];
@@ -70,7 +72,7 @@ final class MapReview {
             hasCarpet=true;
         }
         if(!hasCarpet) {
-            stop("投影中没有可校验的地毯，已停止制图");
+            stop(t("carpet.no_carpet","投影中没有可校验的地毯，已停止制图"));
             return;
         }
         check=new MapImageCheck(pixels);
@@ -98,7 +100,7 @@ final class MapReview {
                     return true;
                 }
             }
-            if(!missing) Chat.warning("找不到本次绘制的地图，请放回背包");
+            if(!missing) Chat.warning(t("carpet.return_map","找不到本次绘制的地图，请放回背包"));
             missing=true;
             return true;
         }
@@ -108,21 +110,23 @@ final class MapReview {
         var decision=check.inspect(data!=null && data.scale==0?data.colors:null,System.nanoTime()/1_000_000L);
         switch(decision) {
             case LOCK -> {
-                if(!first) Chat.info("地图已同步，校验通过，继续锁图");
+                if(!first) Chat.info(t("carpet.map_verified","地图已同步，校验通过，继续锁图"));
                 reset();
                 return false;
             }
             case WAIT -> {
-                if(first) Chat.warning("地图尚未同步或与投影不符，5 秒后仍有差异将"
-                    +(retries<MAX_RETRIES?"换空地图重绘":"停机并保留投影文件"));
+                if(first) Chat.warning(retries<MAX_RETRIES?
+                    t("carpet.wait_redraw","地图尚未同步或与投影不符，5 秒后仍有差异将换空地图重绘"):
+                    t("carpet.wait_stop","地图尚未同步或与投影不符，5 秒后仍有差异将停机并保留投影文件"));
             }
             case REDRAW -> {
                 if(retries>=MAX_RETRIES) {
-                    stop("重绘 "+MAX_RETRIES+" 次仍未通过校验，已停机并保留投影文件，请检查平台和服务器同步");
+                    stop(t("carpet.redraw_failed","重绘 %s 次仍未通过校验，已停机并保留投影文件，请检查平台和服务器同步",MAX_RETRIES));
                     return true;
                 }
-                String reason=check.differences()<0?"未收到地图数据":check.differences()+" 个像素与投影不符";
-                Chat.warning(reason+"，保留旧图并换空地图重绘（第 "+(++retries)+" 次）");
+                String reason=check.differences()<0?t("carpet.map_missing","未收到地图数据"):
+                    t("carpet.pixel_mismatch","%s 个像素与投影不符",check.differences());
+                Chat.warning(t("carpet.redraw","%s，保留旧图并换空地图重绘（第 %s 次）",reason,++retries));
                 // DRAW snapshots all existing IDs before using another empty map and
                 // enters SUPPLY itself when none remain. Keep the active projection.
                 TASK_MAP.set(module,(MapId)null);

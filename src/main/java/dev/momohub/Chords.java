@@ -17,6 +17,11 @@ public final class Chords {
     }
     public static boolean same(String a,String b) { return parts(a).equals(parts(b)); }
 
+    public static String display(String combo) {
+        return combo.replace("左",Texts.t("shortcut.left","左"))
+            .replace("右",Texts.t("shortcut.right","右"));
+    }
+
     public static String format(Collection<String> held) {
         if(held.size()==1) return held.iterator().next();
         Set<String> names=new LinkedHashSet<>();

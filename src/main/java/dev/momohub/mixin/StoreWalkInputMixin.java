@@ -16,6 +16,6 @@ abstract class StoreWalkInputMixin extends ClientInput {
         var movement=StoreClient.walkInput();
         if(movement==null) return;
         this.moveVector=movement;
-        this.keyPresses=new Input(movement.y>0,movement.y<0,movement.x>0,movement.x<0,false,false,false);
+        this.keyPresses=new Input(movement.y>0,movement.y<0,movement.x>0,movement.x<0,StoreClient.walkJump(),false,false);
     }
 }

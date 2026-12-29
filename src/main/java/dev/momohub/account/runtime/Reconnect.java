@@ -1,5 +1,7 @@
 package dev.momohub.account.runtime;
 
+import static dev.momohub.Texts.t;
+
 import dev.momohub.account.RetryPlan;
 import dev.momohub.platform.ScreenCompat;
 import net.minecraft.client.Minecraft;
@@ -24,7 +26,7 @@ public final class Reconnect {
         refreshed = previousRefresh || expired;
         boolean saved = Accounts.store.find(target.id()) != null;
         plan = new RetryPlan(System.nanoTime(), Accounts.settings.reconnectSeconds, expired, saved, previousRefresh);
-        message = saved ? "会话仍无效" : "本账号未授权";
+        message = saved ? t("ui.session_still_invalid","会话仍无效") : t("ui.account_not_authorized","本账号未授权");
         button = Button.builder(Component.empty(), ignored -> press()).width(200).build();
         label();
     }
@@ -48,7 +50,7 @@ public final class Reconnect {
         if (plan.startRefresh(System.nanoTime())) {
             job = new LoginJob(screen, target.id(), false, null, error -> {
                 job = null;
-                message = error == null ? "" : "刷新失败";
+                message = error == null ? "" : t("ui.refresh_failed","刷新失败");
                 if (error != null && error.temporary) plan.networkFailure(System.nanoTime());
                 else plan.refreshed(error == null);
                 label();
@@ -64,13 +66,13 @@ public final class Reconnect {
     private void label() {
         int seconds = plan.remaining(System.nanoTime());
         String label = switch (plan.state()) {
-            case REFRESHING -> "正在重新登录 · 点击取消";
-            case NETWORK_WAIT -> "登录服务不可用 · " + seconds + " 秒后重试 · 取消";
-            case REAUTHORIZE -> message + " · 授权后重连";
-            case READY -> "已登录 · " + seconds + " 秒后重连 · 取消";
-            case COUNTDOWN -> seconds + " 秒后自动重连 · 点击取消";
-            case CANCELLED -> "已取消自动重连";
-            case DONE -> "正在重连…";
+            case REFRESHING -> t("ui.signing_in_again_click_to_cancel","正在重新登录 · 点击取消");
+            case NETWORK_WAIT -> t("account.retry_in","登录服务不可用 · %s 秒后重试 · 取消",seconds);
+            case REAUTHORIZE -> message + t("ui.reconnect_after_authorization"," · 授权后重连");
+            case READY -> t("account.reconnect_in","已登录 · %s 秒后重连 · 取消",seconds);
+            case COUNTDOWN -> t("account.countdown","%s 秒后自动重连 · 点击取消",seconds);
+            case CANCELLED -> t("ui.automatic_reconnect_canceled","已取消自动重连");
+            case DONE -> t("ui.reconnecting","正在重连…");
         };
         if (!label.equals(button.getMessage().getString())) button.setMessage(Component.literal(label));
     }

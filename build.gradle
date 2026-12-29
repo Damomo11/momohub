@@ -54,7 +54,10 @@ processResources {
     filesMatching(['fabric.mod.json', 'momohub.properties']) { expand(props) }
 }
 
-jar { archiveFileName = "momohub-${version}-mc${target_range}.jar" }
+jar {
+    archiveFileName = "momohub-${version}-mc${target_range}.jar"
+    from 'LICENSE'
+}
 
 tasks.register('preview', JavaExec) {
     dependsOn testClasses

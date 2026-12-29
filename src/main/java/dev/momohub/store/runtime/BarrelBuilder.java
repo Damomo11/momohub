@@ -5,7 +5,8 @@ import dev.momohub.platform.InventoryCompat;
 import static dev.momohub.Automation.Task.BUILDER;
 
 import dev.momohub.Preferences;
-import dev.momohub.store.RingPlan;
+import dev.momohub.store.AislePlan;
+import static dev.momohub.Texts.t;
 import java.util.*;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.minecraft.client.Minecraft;
@@ -29,12 +30,12 @@ final class BarrelBuilder {
     private final ClientLevel level;
     private final Vec3 eye,feet;
     private final BlockPos origin;
-    private final boolean alongX;
+    private final Direction forward, right;
     private final int previous;
     private int swapped=-1;
-    private final double horizontal,vertical;
+    private final double horizontal,vertical,depth;
     private double range,confirmed;
-    private List<BlockPos> ring;
+    private List<BlockPos> barrels;
     private BlockPos pending;
     private int wait,placed,cooldown;
     private boolean probing=true;
@@ -44,23 +45,23 @@ final class BarrelBuilder {
     }
     static void configure(Preferences prefs) {
         var client=Minecraft.getInstance();
-        prefs.storeReach=()->client.player==null?"进入世界后读取":
-            String.format(Locale.ROOT,"%.2f 格",client.player.blockInteractionRange());
+        prefs.storeReach=()->client.player==null?t("store.join_for_reach","进入世界后读取"):
+            t("store.blocks_value","%s 格",decimal(client.player.blockInteractionRange()));
         prefs.storePlan=()->{
-            if(client.player==null || client.level==null) return "进入世界后计算";
+            if(client.player==null || client.level==null) return t("store.join_for_plan","进入世界后计算");
             var demo=new BarrelBuilder(client,prefs);
-            return "最多约 "+demo.ring.size()+" 个木桶";
+            return t("store.barrels_estimate","最多 %s 个木桶",demo.barrels.size());
         };
         prefs.buildStore=()->{
             if(client.level==null || client.player==null || client.gameMode==null || active!=null
                 || prefs.active("soul") || client.player.isSpectator() || client.player.isPassenger()
                 || client.player.containerMenu!=client.player.inventoryMenu) {
-                ScreenCompat.overlay(client,Component.literal("请先回到玩家视角"),false);
+                ScreenCompat.overlay(client,Component.literal(t("common.return_to_player_view","请先回到玩家视角")),false);
                 return;
             }
             if(!client.player.isAlive() || !client.player.inventoryMenu.getCarried().isEmpty()
                 || !prefs.automation.acquire(BUILDER)) {
-                ScreenCompat.overlay(client,Component.literal("请先结束其他操作"),false);
+                ScreenCompat.overlay(client,Component.literal(t("common.finish_other_task","请先结束其他操作")),false);
                 return;
             }
             active=new BarrelBuilder(client,prefs);
@@ -76,18 +77,25 @@ final class BarrelBuilder {
         this.client=client;
         level=client.level;
         eye=client.player.getEyePosition(); feet=client.player.position();
-        origin=BlockPos.containing(eye);
-        alongX=(Math.round(client.player.getYRot()/90f)&1)==0;
+        origin=BlockPos.containing(feet);
+        forward=owner.getDirection();
+        right=forward.getClockWise();
         previous=client.player.getInventory().getSelectedSlot();
-        horizontal=alongX?eye.x-origin.getX():eye.z-origin.getZ();
+        horizontal=offsetInCell(right);
         vertical=eye.y-origin.getY();
+        depth=offsetInCell(forward);
         range=prefs.store.probeLimit;
         plan();
     }
-    private void plan() {
-        ring=RingPlan.ring(range,horizontal,vertical).stream().map(c->
-            origin.offset(alongX?c.u():0,c.v(),alongX?0:c.u())).toList();
+    private double offsetInCell(Direction direction) {
+        int x=direction.getStepX(), z=direction.getStepZ();
+        return .5+x*(eye.x-origin.getX()-.5)+z*(eye.z-origin.getZ()-.5);
     }
+    private void plan() {
+        barrels=AislePlan.build(range,horizontal,vertical,depth).stream()
+            .map(c->origin.relative(forward,c.forward()).relative(right,c.across()).above(c.up())).toList();
+    }
+    private static String decimal(double value) { return String.format(Locale.ROOT,"%.2f",value); }
     private Vec3 contact(BlockPos p) {
         return new Vec3(Math.clamp(eye.x,p.getX()+.001,p.getX()+.999),
             Math.clamp(eye.y,p.getY()+.001,p.getY()+.999),Math.clamp(eye.z,p.getZ()+.001,p.getZ()+.999));
@@ -133,7 +141,7 @@ final class BarrelBuilder {
         return false;
     }
     private void message(String text) {
-        ScreenCompat.overlay(client,Component.literal("木桶试放 · "+text),false);
+        ScreenCompat.overlay(client,Component.literal(t("store.build_status","仓库建造 · %s",text)),false);
     }
     private void end(String reason) {
         active=null;
@@ -142,7 +150,7 @@ final class BarrelBuilder {
         if(owned && owner==client.player && owner.isAlive() && client.level==level && client.gameMode!=null) {
             restore(); select(previous);
             message(reason);
-            var message=Component.literal("木桶试放 · "+reason);
+            var message=Component.literal(t("store.build_status","仓库建造 · %s",reason));
             client.player.sendSystemMessage(message);
         }
     }
@@ -151,7 +159,7 @@ final class BarrelBuilder {
         if(player!=owner || !prefs.automation.owns(BUILDER) || prefs.active("soul") || client.level!=level || client.gameMode==null || !player.isAlive()
             || ScreenCompat.current(client)!=null || player.isPassenger() || player.containerMenu!=player.inventoryMenu
             || !player.inventoryMenu.getCarried().isEmpty() || player.position().distanceToSqr(feet)>.04) {
-            end("已停止 · 新放置 "+placed+" 个"); return;
+            end(t("store.build_stopped","已停止 · 新放置 %s 个",placed)); return;
         }
         if(cooldown>0) { cooldown--; return; }
         if(pending!=null) {
@@ -164,36 +172,48 @@ final class BarrelBuilder {
                 return;
             }
             if(--wait>0) return;
-            if(!probing) { end("放置未确认 · 已放 "+placed+" 个，请检查范围或权限"); return; }
-            if(!level.getBlockState(pending).isAir()) { end("试放位置被占用"); return; }
-            if((range-=.5)<2) { end("未确认凭空放置，无法测定距离"); return; }
+            if(!probing) { end(t("store.build_unconfirmed","放置未确认 · 已放 %s 个，请检查范围或权限",placed)); return; }
+            if(!level.getBlockState(pending).isAir()) { end(t("store.probe_obstructed","试放位置被占用")); return; }
+            if((range-=.5)<2) { end(t("store.no_air_placement","未确认凭空放置，无法测定距离")); return; }
             pending=null;
             plan();
+        }
+        int length=barrels.size()/AislePlan.BARRELS_PER_SECTION;
+        if(length==0) { end(t("store.build_too_short","交互距离不足，无法建造通道")); return; }
+        for(int z=0;z<length;z++) {
+            BlockPos bottom=origin.relative(forward,z), top=bottom.above();
+            if(!level.hasChunkAt(bottom) || !level.isInWorldBounds(top)) {
+                end(t("store.build_unloaded","仓库超出已加载区域")); return;
+            }
+            var floorShape=level.getBlockState(bottom).getCollisionShape(level,bottom);
+            if((!floorShape.isEmpty() && floorShape.max(Direction.Axis.Y)>1.0/16) ||
+                !level.getBlockState(top).getCollisionShape(level,top).isEmpty()) {
+                end(t("store.aisle_obstructed","通道被占用 · %s",bottom.toShortString())); return;
+            }
         }
         int count=0;
         BlockPos next=null;
         double farthest=-1;
-        for(var p:ring) {
-            if(!level.isInWorldBounds(p) || !level.hasChunkAt(p)) { end("圆环超出已加载区域"); return; }
+        for(var p:barrels) {
+            if(!level.isInWorldBounds(p) || !level.hasChunkAt(p)) { end(t("store.build_unloaded","仓库超出已加载区域")); return; }
             var state=level.getBlockState(p);
             if(state.is(Blocks.BARREL)) continue;
-            if(!state.isAir()) { end("外圈被占用 · "+p.toShortString()); return; }
+            if(!state.isAir()) { end(t("store.build_obstructed","放置位置被占用 · %s",p.toShortString())); return; }
             count++;
             double distance=contact(p).distanceToSqr(eye);
             if(next==null || probing && distance>farthest) { farthest=distance; next=p; }
         }
-        var across=ring.stream().mapToInt(p->alongX?p.getX():p.getZ()).summaryStatistics();
-        int width=across.getMax()-across.getMin()+1;
         if(next==null) {
-            end("已闭合 · "+width+" × "+(ring.stream().mapToInt(BlockPos::getY).max().orElseThrow()-
-                ring.stream().mapToInt(BlockPos::getY).min().orElseThrow()+1)+" 格 · "+ring.size()+" 桶"+
-                (placed>0?String.format(Locale.ROOT," · 最远确认 %.2f 格",confirmed):"")); return;
+            String done=t("store.build_complete","通道已完成 · %s 格长 · %s 个木桶",length,barrels.size());
+            if(placed>0) done+=t("store.build_confirmed_distance"," · 最远确认 %s 格",decimal(confirmed));
+            end(done); return;
         }
-        if(!probing && available()<count) { end("已测得外圈 · "+width+" 格宽，还需 "+count+" 个木桶"); return; }
-        if(!equip()) { end("请准备木桶"); return; }
+        if(!probing && available()<count) { end(t("store.build_needed","通道长 %s 格，还需 %s 个木桶",length,count)); return; }
+        if(!equip()) { end(t("store.build_get_barrels","请准备木桶")); return; }
         pending=next;
         wait=probing?16:45;
-        message(probing?String.format(Locale.ROOT,"向内试放 %.1f 格",range):"已放 "+placed+" · 剩余 "+count);
+        message(probing?t("store.build_probe","试放距离 %s 格",decimal(range)):
+            t("store.build_progress","已放 %s · 剩余 %s",placed,count));
         var hit=new BlockHitResult(contact(next),Direction.UP,next,false);
         player.connection.send(new ServerboundUseItemOnPacket(InteractionHand.MAIN_HAND,hit,0));
     }

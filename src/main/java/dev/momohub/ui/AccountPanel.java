@@ -1,5 +1,7 @@
 package dev.momohub.ui;
 
+import static dev.momohub.Texts.t;
+
 import dev.momohub.Preferences;
 import dev.momohub.account.AccountStore;
 import dev.momohub.account.AccountStore.Profile;
@@ -129,7 +131,7 @@ public final class AccountPanel {
         if(dragged && to!=null && !from.equals(to)) {
             if(!store.swap(from.id(),to.id())) {
                 error=true;
-                status="排序已更新，本次未能写入磁盘";
+                status=t("ui.order_updated_for_this_session_could_not_save_it","排序已更新，本次未能写入磁盘");
             }
             reload();
         }
@@ -193,13 +195,13 @@ public final class AccountPanel {
     private void addOffline() {
         String username=offlineName.strip();
         if(!AccountStore.validName(username)) {
-            status="请输入 1–16 位字母、数字或下划线";
+            status=t("ui.use_1_16_letters_digits_or_underscores","请输入 1–16 位字母、数字或下划线");
             hub.repaint();
             return;
         }
         var profile=store.addOffline(username);
         if(profile==null) {
-            status="该玩家 UUID 已被其他账号使用";
+            status=t("ui.another_account_already_uses_this_player_uuid","该玩家 UUID 已被其他账号使用");
             hub.repaint();
             return;
         }
@@ -224,28 +226,28 @@ public final class AccountPanel {
         error=failure!=null;
         Profile active=store.find(id);
         if(error) status=failure;
-        else if(active!=null && active.offline()) status="已切换至离线账号 "+name+(active.persisted()?"":" · 仅本次游戏");
-        else status="已登录 "+name+(active!=null && active.persisted()?" · 凭据已加密保存":" · 仅本次游戏有效");
+        else if(active!=null && active.offline()) status=t("account.switched_offline","已切换至离线账号 %s",name)+(active.persisted()?"":t("ui.session_only"," · 仅本次游戏"));
+        else status=t("account.signed_in","已登录 %s",name)+(active!=null && active.persisted()?t("ui.credentials_encrypted"," · 凭据已加密保存"):t("ui.session_only_2"," · 仅本次游戏有效"));
     }
     private void changeStorage(boolean temporary) {
         boolean ok=temporary?store.sessionOnly(selected.id()):store.remove(selected.id());
         show(Mode.LIST);
         reload();
         error=!ok;
-        status=!ok?"无法移除本地凭据，请检查文件权限":temporary?"已清除本地凭据，仅本次游戏有效":"已移除本地授权";
+        status=!ok?t("ui.could_not_remove_credentials_check_folder_permissions","无法移除本地凭据，请检查文件权限"):temporary?t("ui.saved_credentials_cleared_this_session_can_continue","已清除本地凭据，仅本次游戏有效"):t("ui.saved_sign_in_removed","已移除本地授权");
     }
 
     void paint(Pen p,String text) {
         filter(text);
         p.fill(round(289,99,1,29,0),alpha(INK,50));
-        p.title("账号管理",308,112,22,INK);
-        button(p,"add",585,94,157,"＋ 添加账号",true,()->show(Mode.ADD));
+        p.title(t("ui.accounts","账号管理"),308,112,22,INK);
+        button(p,"add",585,94,157,t("ui.add_account","＋ 添加账号"),true,()->show(Mode.ADD));
         p.fill(oval(55,181,12,12),0x20A181);
-        p.label("当前",77,187,17,SUB);
+        p.label(t("ui.current","当前"),77,187,17,SUB);
         p.title(name,123,186,20,INK);
-        String count=query.isEmpty()?"共 "+all.size()+" 个账号":"匹配 "+matches.size()+" / "+all.size();
+        String count=query.isEmpty()?t("account.total","共 %s 个账号",all.size()):t("account.match_count","匹配 %s / %s",matches.size(),all.size());
         p.label(count,510-p.width(count,16,false),187,16,MUTED);
-        hub.searchBox(p,"搜索账号");
+        hub.searchBox(p,t("ui.search_accounts","搜索账号"));
         int first=offset*COLUMNS, end=Math.min(matches.size(),first+ROWS*COLUMNS);
         for(int i=first;i<end;i++) card(p,matches.get(i),i-first);
         if(matches.isEmpty()) empty(p);
@@ -255,17 +257,17 @@ public final class AccountPanel {
         }
         hub.rule(p,54,525,690);
         boolean hot=hub.target("auto",52,533,145,38,()->{ prefs.autoReconnect=!prefs.autoReconnect; hub.save(); });
-        p.title("自动重连",55,551,18,INK);
+        p.title(t("ui.auto_reconnect","自动重连"),55,551,18,INK);
         hub.toggleSwitch(p,143,552,prefs.autoReconnect,hot);
-        p.label("间隔",220,551,17,SUB);
+        p.label(t("ui.delay","间隔"),220,551,17,SUB);
         step(p,269,-1);
-        p.center(prefs.reconnectSeconds+" 秒",352,551,17,INK);
+        p.center(t("account.delay_seconds","%s 秒",prefs.reconnectSeconds),352,551,17,INK);
         step(p,401,1);
         boolean security=hub.target("security",608,532,134,40,()->show(Mode.SECURITY));
         lock(p,632,551,security?ON:ACCENT);
-        p.title("凭据安全",652,551,17,security?ON:ACCENT);
-        String hint=store.readError()?"部分凭据文件无法读取或更新，请检查本机授权":
-            all.isEmpty()?"添加微软账号或离线账号后即可切换":"点击切换 · 拖拽排序 · 右侧菜单管理账号";
+        p.title(t("ui.account_security","凭据安全"),652,551,17,security?ON:ACCENT);
+        String hint=store.readError()?t("ui.some_credentials_could_not_be_read_or_updated_check_permissions","部分凭据文件无法读取或更新，请检查本机授权"):
+            all.isEmpty()?t("ui.add_a_microsoft_or_offline_account_to_switch_between_profiles","添加微软账号或离线账号后即可切换"):t("ui.click_to_switch_drag_to_reorder_use_the_menu_to_manage","点击切换 · 拖拽排序 · 右侧菜单管理账号");
         if(!modal()) p.label(status.isEmpty()?hint:status,55,582,15,error||store.readError()?0xAA3E53:MUTED);
         if(maxOffset()>0) {
             String range=(first+1)+"–"+end+" / "+matches.size();
@@ -320,8 +322,8 @@ public final class AccountPanel {
             p.line(oval(389,296,16,16),ACCENT,2.8);
             p.line("M 381 328 Q 381 316 397 316 Q 403 316 406 319 M 412 314 L 412 328 M 405 321 L 419 321",ACCENT,2.8);
         }
-        p.center(noMatch?"没有匹配的账号":"添加你的第一个账号",399,374,24,INK);
-        p.text(noMatch?"换个名字试试，或清空搜索条件":"当前正在使用 "+name+"，授权后即可在游戏内切换账号",
+        p.center(noMatch?t("ui.no_matching_accounts","没有匹配的账号"):t("ui.add_your_first_account","添加你的第一个账号"),399,374,24,INK);
+        p.text(noMatch?t("ui.try_a_different_name_or_clear_the_search","换个名字试试，或清空搜索条件"):t("account.active_details","当前正在使用 %s，授权后即可在游戏内切换账号",name),
             399,409,17,SUB,false,true);
     }
     private void lock(Pen p,int x,int y,int color) {
@@ -340,14 +342,14 @@ public final class AccountPanel {
         hub.box(p,260,193,540,296);
         String title=switch(mode) {
             case MANAGE -> selected.name();
-            case TEMPORARY -> "改为仅本次游戏？";
-            case REMOVE -> "移除 "+selected.name()+"？";
-            case ADD -> "添加账号";
-            case MICROSOFT -> "添加微软账号";
-            case OFFLINE -> "添加离线账号";
-            case REQUIRED -> "重新授权 "+name;
-            case SECURITY -> "凭据安全";
-            case LOGIN -> code.isEmpty()?"正在登录":"微软账号授权";
+            case TEMPORARY -> t("ui.keep_for_this_session_only","改为仅本次游戏？");
+            case REMOVE -> t("account.remove_question","移除 %s？",selected.name());
+            case ADD -> t("ui.add_account_2","添加账号");
+            case MICROSOFT -> t("ui.add_microsoft_account","添加微软账号");
+            case OFFLINE -> t("ui.add_offline_account","添加离线账号");
+            case REQUIRED -> t("account.reauthorize","重新授权 %s",name);
+            case SECURITY -> t("ui.account_security","凭据安全");
+            case LOGIN -> code.isEmpty()?t("ui.signing_in","正在登录"):t("ui.microsoft_authorization","微软账号授权");
             default -> "";
         };
         p.title(title,293,234,24,INK);
@@ -355,77 +357,77 @@ public final class AccountPanel {
         hub.rule(p,292,262,476);
         switch(mode) {
             case ADD -> {
-                p.title("微软账号",293,302,19,INK);
-                p.label("适用于需要正版验证的服务器",293,329,16,MUTED);
-                p.title("离线账号",293,378,19,INK);
-                p.label("适用于单人世界和允许离线登录的服务器",293,405,16,MUTED);
-                button(p,"microsoft",617,294,140,"微软授权",true,()->{
+                p.title(t("ui.microsoft_account","微软账号"),293,302,19,INK);
+                p.label(t("ui.for_servers_that_require_account_verification","适用于需要正版验证的服务器"),293,329,16,MUTED);
+                p.title(t("ui.offline_account","离线账号"),293,378,19,INK);
+                p.label(t("ui.for_singleplayer_and_servers_that_allow_offline_accounts","适用于单人世界和允许离线登录的服务器"),293,405,16,MUTED);
+                button(p,"microsoft",617,294,140,t("ui.microsoft_sign_in","微软授权"),true,()->{
                     remember=store.supportsSaving();
                     show(Mode.MICROSOFT);
                 });
-                button(p,"offline",617,370,140,"添加离线账号",false,()->{
+                button(p,"offline",617,370,140,t("ui.add_offline_account","添加离线账号"),false,()->{
                     offlineName="";
                     show(Mode.OFFLINE);
                     hub.pluginFocus(offlineName,293);
                 });
             }
             case OFFLINE -> {
-                p.label("玩家名",293,290,18,SUB);
-                hub.pluginField(p,offlineName,"输入玩家名",293,329,464);
-                p.label(status.isEmpty()?"可以在单人世界和允许离线登录的服务器使用。":status,
+                p.label(t("ui.player_name","玩家名"),293,290,18,SUB);
+                hub.pluginField(p,offlineName,t("ui.enter_player_name","输入玩家名"),293,329,464);
+                p.label(status.isEmpty()?t("ui.use_in_singleplayer_or_on_servers_that_allow_offline_accounts","可以在单人世界和允许离线登录的服务器使用。"):status,
                     293,377,16,status.isEmpty()?MUTED:0xAA3E53);
-                button(p,"cancel",292,424,146,"返回",false,this::back);
-                button(p,"addOffline",562,424,195,"添加并切换",true,this::addOffline);
+                button(p,"cancel",292,424,146,t("ui.back","返回"),false,this::back);
+                button(p,"addOffline",562,424,195,t("ui.add_and_switch","添加并切换"),true,this::addOffline);
             }
             case MICROSOFT,REQUIRED -> {
-                p.label(mode==Mode.MICROSOFT?"在微软官网完成一次授权，之后可以直接切换。":"请授权原来的账号，成功后将自动重连。",293,294,18,SUB);
+                p.label(mode==Mode.MICROSOFT?t("ui.complete_microsoft_authorization_to_switch_accounts_in_game","在微软官网完成一次授权，之后可以直接切换。"):t("ui.authorize_the_original_account_to_reconnect","请授权原来的账号，成功后将自动重连。"),293,294,18,SUB);
                 if(store.supportsSaving()) {
                     boolean hot=hub.target("remember",292,315,467,38,()->remember=!remember);
-                    p.title("在此电脑上记住账号",293,334,18,INK);
+                    p.title(t("ui.remember_account_on_this_device","在此电脑上记住账号"),293,334,18,INK);
                     hub.toggleSwitch(p,709,334,remember,hot);
-                } else p.title("仅本次游戏有效",293,334,18,INK);
-                p.label(remember?"使用 Windows 当前用户加密保存，无需另设密码。":"退出游戏后失效。如已保存此账号，将清除本地凭据。",293,372,16,MUTED);
+                } else p.title(t("ui.this_session_only","仅本次游戏有效"),293,334,18,INK);
+                p.label(remember?t("ui.encrypted_for_the_current_windows_user","使用 Windows 当前用户加密保存，无需另设密码。"):t("ui.expires_on_quit_and_clears_any_saved_credentials_for_this_accoun","退出游戏后失效。如已保存此账号，将清除本地凭据。"),293,372,16,MUTED);
                 if(error) p.label(status,293,401,16,0xAA3E53);
-                button(p,"cancel",292,424,146,"取消",false,this::back);
-                button(p,"authorize",546,424,211,mode==Mode.MICROSOFT?"继续微软授权":"授权并重连",true,this::authorize);
+                button(p,"cancel",292,424,146,t("ui.cancel","取消"),false,this::back);
+                button(p,"authorize",546,424,211,mode==Mode.MICROSOFT?t("ui.continue_with_microsoft","继续微软授权"):t("ui.authorize_and_reconnect","授权并重连"),true,this::authorize);
             }
             case LOGIN -> {
-                if(code.isEmpty()) p.center(selected==null?"正在连接微软登录服务…":"正在登录 "+selected.name()+"…",530,339,21,SUB);
+                if(code.isEmpty()) p.center(selected==null?t("ui.connecting_to_microsoft","正在连接微软登录服务…"):t("account.signing_in_as","正在登录 %s…",selected.name()),530,339,21,SUB);
                 else {
-                    p.center("在 microsoft.com/link 输入验证码",530,295,18,SUB);
+                    p.center(t("ui.enter_the_code_at_microsoft_com_link","在 microsoft.com/link 输入验证码"),530,295,18,SUB);
                     p.center(code,530,339,29,ACCENT);
-                    p.center("仅在微软官网输入，请勿分享验证码",530,383,16,MUTED);
-                    button(p,"copy",446,424,120,status.isEmpty()?"复制验证码":"已复制",false,()->{actions.copy(code);status="已复制";});
-                    button(p,"browser",581,424,176,"打开微软登录页",true,actions::openBrowser);
+                    p.center(t("ui.only_enter_the_code_on_microsoft_s_official_site_keep_it_private","仅在微软官网输入，请勿分享验证码"),530,383,16,MUTED);
+                    button(p,"copy",446,424,120,status.isEmpty()?t("ui.copy_code","复制验证码"):t("ui.copied","已复制"),false,()->{actions.copy(code);status=t("ui.copied","已复制");});
+                    button(p,"browser",581,424,176,t("ui.open_microsoft_sign_in","打开微软登录页"),true,actions::openBrowser);
                 }
-                button(p,"cancelLogin",292,424,137,"取消登录",false,this::back);
+                button(p,"cancelLogin",292,424,137,t("ui.cancel_sign_in","取消登录"),false,this::back);
             }
             case MANAGE -> {
-                p.title(selected.offline()?"离线账号":selected.persisted()?"Windows 加密保存":"仅本次游戏有效",293,302,19,ACCENT);
-                p.label("玩家 UUID",293,344,16,MUTED);
+                p.title(selected.offline()?t("ui.offline_account","离线账号"):selected.persisted()?t("ui.encrypted_by_windows","Windows 加密保存"):t("ui.this_session_only","仅本次游戏有效"),293,302,19,ACCENT);
+                p.label(t("ui.player_uuid","玩家 UUID"),293,344,16,MUTED);
                 p.label(selected.id().toString(),293,374,17,SUB);
-                button(p,"delete",292,424,112,"移除账号",false,()->show(Mode.REMOVE));
+                button(p,"delete",292,424,112,t("ui.remove_account","移除账号"),false,()->show(Mode.REMOVE));
                 if(selected.offline()) break;
-                if(selected.persisted()) button(p,"temp",414,424,145,"改为仅本次",false,()->show(Mode.TEMPORARY));
-                button(p,"renew",569,424,188,selected.persisted()||!store.supportsSaving()?"重新授权":"重新授权并保存",true,()->{
+                if(selected.persisted()) button(p,"temp",414,424,145,t("ui.use_session_only","改为仅本次"),false,()->show(Mode.TEMPORARY));
+                button(p,"renew",569,424,188,selected.persisted()||!store.supportsSaving()?t("ui.authorize_again","重新授权"):t("ui.authorize_and_save","重新授权并保存"),true,()->{
                     remember=store.supportsSaving();
                     authorize();
                 });
             }
             case REMOVE,TEMPORARY -> {
                 boolean temp=mode==Mode.TEMPORARY;
-                p.label(temp?"会清除本机保存的凭据，退出游戏后需要重新添加。":
-                    selected.offline()?"会从列表移除离线账号，当前游戏会话仍然有效。":"会清除本机保存的授权，当前游戏会话仍然有效。",293,310,17,SUB);
-                if(!selected.offline()) p.label(temp?"本次游戏内仍可切换和自动重新登录。":"重新添加时，需要再次通过微软授权。",293,351,17,SUB);
-                button(p,"cancel",292,424,141,"取消",false,this::back);
-                button(p,"confirm",580,424,177,temp?"改为仅本次":"确认移除",true,()->changeStorage(temp));
+                p.label(temp?t("ui.clears_saved_credentials_add_the_account_again_after_quitting","会清除本机保存的凭据，退出游戏后需要重新添加。"):
+                    selected.offline()?t("ui.removes_the_offline_account_from_the_list_the_current_session_co","会从列表移除离线账号，当前游戏会话仍然有效。"):t("ui.clears_saved_authorization_the_current_session_continues","会清除本机保存的授权，当前游戏会话仍然有效。"),293,310,17,SUB);
+                if(!selected.offline()) p.label(temp?t("ui.switching_and_automatic_sign_in_still_work_for_this_session","本次游戏内仍可切换和自动重新登录。"):t("ui.adding_it_again_requires_microsoft_authorization","重新添加时，需要再次通过微软授权。"),293,351,17,SUB);
+                button(p,"cancel",292,424,141,t("ui.cancel","取消"),false,this::back);
+                button(p,"confirm",580,424,177,temp?t("ui.use_session_only","改为仅本次"):t("ui.confirm_removal","确认移除"),true,()->changeStorage(temp));
             }
             case SECURITY -> {
-                p.label("蓝色卡片为当前账号，紫点表示离线，橙点表示仅本次。",293,297,17,INK);
-                p.label("Windows 使用当前用户的 DPAPI 加密保存授权。",293,331,17,SUB);
-                p.label("同一用户下运行的恶意程序仍有可能访问授权。",293,365,17,SUB);
-                p.label("在共用电脑上，添加时可关闭「记住账号」。",293,399,17,SUB);
-                button(p,"ok",610,424,147,"知道了",true,this::back);
+                p.label(t("ui.blue_card_current_purple_dot_offline_orange_dot_session_only","蓝色卡片为当前账号，紫点表示离线，橙点表示仅本次。"),293,297,17,INK);
+                p.label(t("ui.windows_encrypts_saved_authorization_for_the_current_user","Windows 使用当前用户的 DPAPI 加密保存授权。"),293,331,17,SUB);
+                p.label(t("ui.malware_running_as_the_same_user_may_still_access_the_authorizat","同一用户下运行的恶意程序仍有可能访问授权。"),293,365,17,SUB);
+                p.label(t("ui.on_shared_computers_turn_off_remember_account","在共用电脑上，添加时可关闭「记住账号」。"),293,399,17,SUB);
+                button(p,"ok",610,424,147,t("ui.done","知道了"),true,this::back);
             }
             default -> {}
         }

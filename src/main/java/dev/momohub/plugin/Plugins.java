@@ -1,5 +1,7 @@
 package dev.momohub.plugin;
 
+import static dev.momohub.Texts.t;
+
 import com.google.gson.Gson;
 import com.google.gson.JsonParser;
 import dev.momohub.update.Installer;
@@ -87,7 +89,7 @@ public final class Plugins implements AutoCloseable {
         State saved=null;
         if(folder!=null && Files.exists(folder.resolve("state.json"))) {
             try { saved=JSON.fromJson(Files.readString(folder.resolve("state.json")),State.class); }
-            catch(Exception e) { notice="插件设置读取失败"; }
+            catch(Exception e) { notice=t("ui.could_not_read_add_on_settings","插件设置读取失败"); }
         }
         state=saved==null?new State():saved;
         for(var item:state.installed.values()) {
@@ -96,7 +98,7 @@ public final class Plugins implements AutoCloseable {
                 validate(entry);
                 var def=entry.fabric()?fabricDefinition(entry,fabricPath(entry)):Atlas.read(path(entry.id()));
                 if(entry.id().equals(def.id())) definitions.put(def.id(),def);
-            } catch(Exception e) { notice="插件文件缺失或损坏"; }
+            } catch(Exception e) { notice=t("ui.add_on_file_is_missing_or_damaged","插件文件缺失或损坏"); }
         }
     }
     public Map<String,List<Entry>> sources() { return Collections.unmodifiableMap(state.sources); }
@@ -144,7 +146,7 @@ public final class Plugins implements AutoCloseable {
                 Files.createDirectories(folder);
                 Path temp=Files.writeString(folder.resolve("state.tmp"),data);
                 Files.move(temp,folder.resolve("state.json"),StandardCopyOption.REPLACE_EXISTING,StandardCopyOption.ATOMIC_MOVE);
-            } catch(IOException e) { finished.add(()->notice="插件设置保存失败"); }
+            } catch(IOException e) { finished.add(()->notice=t("ui.could_not_save_add_on_settings","插件设置保存失败")); }
         });
     }
     public void position(String host,String dim,double px,double pz) {
@@ -164,7 +166,7 @@ public final class Plugins implements AutoCloseable {
         return !server.isEmpty() && definitions.containsKey(id) && !restartRequired(id) && state.bindings.getOrDefault(server,Set.of()).contains(id);
     }
     public void bind(String id,boolean on) {
-        if(server.isEmpty()) { notice="请先进入服务器或世界"; return; }
+        if(server.isEmpty()) { notice=t("ui.join_a_world_first","请先进入服务器或世界"); return; }
         var ids=state.bindings.computeIfAbsent(server,k->new LinkedHashSet<>());
         if(on) {
             var def=definition(id);
@@ -298,16 +300,16 @@ public final class Plugins implements AutoCloseable {
         },refreshed->{
             state.sources.putAll(refreshed);
             updateNotice=updateCount();
-            notice=refreshed.size()==sources.size()?"插件源已同步":"部分插件源同步失败";
+            notice=refreshed.size()==sources.size()?t("ui.add_on_sources_synced","插件源已同步"):t("ui.some_add_on_sources_could_not_sync","部分插件源同步失败");
             save();
-        },"插件源同步失败，可手动重试");
+        },t("ui.could_not_sync_add_on_sources_try_again","插件源同步失败，可手动重试"));
     }
     public void refresh(String value) {
         String repo;
         try { repo=source(value); }
-        catch(Exception e) { notice="请输入 GitHub 仓库地址";revision++;return; }
-        background(()->readCatalog(repo),list->{state.sources.put(repo,list); save();notice="已同步 "+list.size()+" 个插件";},
-            "无法读取插件源，请检查地址或网络");
+        catch(Exception e) { notice=t("ui.enter_a_github_repository","请输入 GitHub 仓库地址");revision++;return; }
+        background(()->readCatalog(repo),list->{state.sources.put(repo,list); save();notice=t("plugin.synced_count","已同步 %s 个插件",list.size());},
+            t("ui.could_not_read_the_source_check_its_address_and_your_connection","无法读取插件源，请检查地址或网络"));
     }
     public void removeSource(String repo) {
         if(!busy) { state.sources.remove(repo); notice=""; save(); }
@@ -315,17 +317,17 @@ public final class Plugins implements AutoCloseable {
     public void install(String repo,Entry e) {
         if(!state.sources.getOrDefault(repo,List.of()).contains(e)) return;
         if(!e.compatible()) {
-            notice="需先更新 MomoHub 至 "+e.minHub();
+            notice=t("plugin.minimum_version","需先更新 MomoHub 至 %s",e.minHub());
             revision++;
             return;
         }
         if(state.installed.containsKey(e.id) && !state.installed.get(e.id).source.equals(repo)) {
-            notice="其他源有同名插件，请先卸载";return;
+            notice=t("ui.another_source_installed_this_add_on_uninstall_it_first","其他源有同名插件，请先卸载");return;
         }
         String host=server;
         boolean replaceManagedJar=state.installed.containsKey(e.id) && state.installed.get(e.id).entry().fabric();
         background(()->unpack(repo,e,fetch(repo,e.id+e.extension(),e.bytes),replaceManagedJar),
-            d->accept(repo,e,d,host),"下载或校验失败，请刷新插件源后重试");
+            d->accept(repo,e,d,host),t("ui.download_or_verification_failed_refresh_sources_and_try_again","下载或校验失败，请刷新插件源后重试"));
     }
     Atlas.Definition unpack(String repo,Entry e,byte[] bytes) throws Exception {
         return unpack(repo,e,bytes,false);
@@ -375,7 +377,8 @@ public final class Plugins implements AutoCloseable {
         state.installed.put(e.id,new Installed(repo,e));
         if(firstInstall && !e.fabric() && !host.isEmpty() && server.equals(host)) bind(e.id,true);
         if(wasActive && !d.groups().isEmpty() && enabled(e.id)) open(e.id);
-        notice=e.fabric()?"重启游戏后生效":(firstInstall?"已安装 ":"已更新 ")+e.name;
+        notice=e.fabric()?t("ui.restart_minecraft_to_apply","重启游戏后生效"):
+            firstInstall?t("plugin.installed_name","已安装 %s",e.name):t("plugin.updated_name","已更新 %s",e.name);
         save();
     }
     public void uninstall(String id) {
@@ -392,8 +395,8 @@ public final class Plugins implements AutoCloseable {
             state.installed.remove(id);
             state.bindings.values().forEach(ids->ids.remove(id));
             if(active!=null && active.id().equals(id)) active=null;
-            notice=entry.fabric()?"重启游戏后完成卸载":"已卸载";save();
-        },"卸载失败，请稍后重试");
+            notice=entry.fabric()?t("ui.restart_minecraft_to_finish_uninstalling","重启游戏后完成卸载"):t("ui.uninstalled","已卸载");save();
+        },t("ui.uninstall_failed_try_again_later","卸载失败，请稍后重试"));
     }
     void complete(Runnable task) { finished.add(task); }
 }

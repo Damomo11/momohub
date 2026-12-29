@@ -1,5 +1,7 @@
 package dev.momohub.plugin;
 
+import static dev.momohub.Texts.t;
+
 import dev.momohub.plugin.Atlas.*;
 import java.util.*;
 import java.util.concurrent.*;
@@ -66,7 +68,7 @@ public final class Navigator {
                     if(request==generation) { loading=false;results=nearest;plan=route; }
                 });
             } catch(Exception e) {
-                owner.complete(()->{ if(request==generation) {loading=false;error="坐标读取失败";} });
+                owner.complete(()->{ if(request==generation) {loading=false;error=t("ui.could_not_read_coordinates","坐标读取失败");} });
             }
         });
     }
@@ -84,6 +86,11 @@ public final class Navigator {
     }
     public String displayCoords(Point point) {
         return display(point).coords();
+    }
+    public String clipboardCoords(Point point,int playerY) {
+        var shown=display(point);
+        int y=shown.region()<0?shown.y():playerY;
+        return shown.x()+" "+y+" "+shown.z();
     }
     public List<Point> stops() { return book.stops; }
     public boolean island() { return book.island; }

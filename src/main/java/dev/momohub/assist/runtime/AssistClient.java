@@ -1,5 +1,7 @@
 package dev.momohub.assist.runtime;
 
+import static dev.momohub.Texts.t;
+
 import dev.momohub.platform.ScreenCompat;
 import static dev.momohub.Automation.Task.BEACON;
 
@@ -63,7 +65,7 @@ public final class AssistClient {
         preview=new BeaconBuild(client,center);
         if(preview.inspect()) {
             if(!prefs.automation.acquire(BEACON)) {
-                ScreenCompat.overlay(client,Component.literal("其他自动化任务正在操作物品"),false);
+                ScreenCompat.overlay(client,Component.literal(t("ui.another_task_is_handling_items","其他自动化任务正在操作物品")),false);
                 return true;
             }
             build=preview;

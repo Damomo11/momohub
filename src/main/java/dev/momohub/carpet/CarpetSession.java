@@ -1,5 +1,7 @@
 package dev.momohub.carpet;
 
+import static dev.momohub.Texts.t;
+
 import static dev.momohub.Automation.Task.CARPET;
 
 import dev.momohub.Preferences;
@@ -24,15 +26,15 @@ public final class CarpetSession {
     public CarpetSession(Preferences prefs,FabricLoader loader) {
         this.prefs=prefs;
         String game=loader.getModContainer("minecraft").orElseThrow().getMetadata().getVersion().getFriendlyString();
-        if(game.equals("1.21.11")) prefs.carpetUnavailable="自动地毯画需要 Minecraft 26.1–26.3";
+        if(game.equals("1.21.11")) prefs.carpetUnavailable=t("ui.map_printing_requires_minecraft_26_1_26_3","自动地毯画需要 Minecraft 26.1–26.3");
         else if(!loader.isModLoaded("litematica") || !loader.isModLoaded("malilib"))
-            prefs.carpetUnavailable="需要安装 Litematica 和 MaLiLib";
+            prefs.carpetUnavailable=t("ui.install_litematica_and_malilib","需要安装 Litematica 和 MaLiLib");
         else {
             var version=loader.getModContainer("fabricloader").orElseThrow().getMetadata().getVersion();
             if(version instanceof SemanticVersion semantic && semantic.getVersionComponent(0)==0
                 && (semantic.getVersionComponent(1)<19 ||
                     (semantic.getVersionComponent(1)==19 && semantic.getVersionComponent(2)<5)))
-                prefs.carpetUnavailable="需要 Fabric Loader 0.19.5 或更高";
+                prefs.carpetUnavailable=t("ui.requires_fabric_loader_0_19_5_or_newer","需要 Fabric Loader 0.19.5 或更高");
         }
     }
 
@@ -60,7 +62,7 @@ public final class CarpetSession {
         } catch(ReflectiveOperationException | RuntimeException | LinkageError ex) {
             prefs.automation.release(CARPET);
             prefs.carpetActive=false;
-            prefs.carpetUnavailable="自动地毯画启动失败，请查看游戏日志";
+            prefs.carpetUnavailable=t("ui.map_printing_failed_to_start_see_the_game_log","自动地毯画启动失败，请查看游戏日志");
             if(engine!=null) {
                 try { if(engine.running()) engine.stop(); }
                 catch(RuntimeException | LinkageError cleanup) { ex.addSuppressed(cleanup); }

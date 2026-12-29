@@ -1,5 +1,7 @@
 package dev.momohub;
 
+import static dev.momohub.Texts.t;
+
 import dev.momohub.platform.ScreenCompat;
 import dev.momohub.ui.HubScreen;
 import dev.momohub.ui.IslandArt;
@@ -110,7 +112,7 @@ public final class IslandScreen extends Screen {
                 }
                 var displayed=nav.projected()?nav.stops().stream().map(nav::display).toList():nav.stops();
                 IslandArt.draw(canvas,displayed,plugins.x,plugins.z,a,offset,hover,expand,morph,
-                    nav.projected()?(Navigator.NETHER.equals(plugins.dimension)?"下界":"主世界"):"");
+                    nav.projected()?(Navigator.NETHER.equals(plugins.dimension)?t("ui.nether","下界"):t("ui.overworld","主世界")):"");
                 animating=morph<1;
                 HubScreen.upload(canvas,texture);
                 version=plugins.revision;angle=a;dist=d;lastHover=hover;lastOffset=offset;lastDraw=now;
@@ -132,12 +134,8 @@ public final class IslandScreen extends Screen {
         g.pose().popMatrix();
     }
     private int hit(double mx,double my) {
-        double x=(mx-left)/scale,y=(my-5)/scale;
-        if(x<0 || x>=WIDTH || y<0) return -1;
-        if(y<HEADER) return x>399?-3:-2;
-        int row=(int)((y-HEADER)/ROW);
-        if(row>=MAX || row+offset>=plugins.tracking().stops().size()) return -1;
-        return row+(x>399?10:0);
+        if(scale<=0) return -1;
+        return IslandArt.hit((mx-left)/scale,(my-5)/scale,plugins.tracking().stops().size()-offset);
     }
     @Override public void extractRenderState(GuiGraphicsExtractor g,int mx,int my,float delta) {
         if(!visible()) return;
@@ -147,7 +145,7 @@ public final class IslandScreen extends Screen {
     @Override public void extractBackground(GuiGraphicsExtractor g,int mx,int my,float delta) {}
     @Override public boolean isPauseScreen() { return false; }
     @Override public boolean mouseClicked(MouseButtonEvent event,boolean twice) {
-        if(!visible()) return false;
+        if(!visible() || minecraft.player==null) return false;
         int hit=hit(event.x(),event.y());
         if(event.button()==MOUSE_BUTTON_MIDDLE && hit>=0) {
             dragging=true;dragY=event.y();dragStart=offset;
@@ -157,7 +155,13 @@ public final class IslandScreen extends Screen {
         var nav=plugins.tracking();
         if(hit==-3) nav.island(false);
         if(hit<0) onClose();
-        else if(hit>=10) nav.skip(nav.stops().get(offset+hit-10));
+        else if(hit>=COPY_HIT) {
+            var point=nav.stops().get(offset+hit-COPY_HIT);
+            var coords=nav.clipboardCoords(point,minecraft.player.blockPosition().getY());
+            minecraft.keyboardHandler.setClipboard(coords);
+            ScreenCompat.overlay(minecraft,Component.literal(t("plugin.coords_copied","已复制坐标 %s",coords)),false);
+        }
+        else if(hit>=SKIP_HIT) nav.skip(nav.stops().get(offset+hit-SKIP_HIT));
         else nav.first(nav.stops().get(offset+hit));
         return true;
     }

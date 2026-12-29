@@ -1,5 +1,7 @@
 package dev.momohub.vault.runtime;
 
+import static dev.momohub.Texts.t;
+
 import dev.momohub.platform.ScreenCompat;
 import dev.momohub.platform.InventoryCompat;
 import net.minecraft.client.Minecraft;
@@ -84,7 +86,7 @@ public final class VaultRefill {
                     InventoryCompat.pickup(client.gameMode,menu.containerId,slot,0,player));
             }
             if(enabled && timeout<=0)
-                ScreenCompat.overlay(client,Component.literal("未打开快捷潜影盒，请检查服务器是否支持"),false);
+                ScreenCompat.overlay(client,Component.literal(t("ui.could_not_open_the_shulker_box_check_server_support","未打开快捷潜影盒，请检查服务器是否支持")),false);
         } else if(menu==opened) {
             if(enabled && menu.getCarried().isEmpty()) {
                 int source=-1;

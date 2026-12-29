@@ -370,7 +370,7 @@ public final class TradeClient {
 
         Component professionText() {
             if (professionId.isBlank()) return Component.translatable("momohub.trade.profession.unknown");
-            String name = VillagerProfessionCatalog.chineseName(professionId);
+            String name = VillagerProfessionCatalog.displayName(professionId);
             return name == null ? Component.literal(professionId) : Component.literal(name);
         }
     }

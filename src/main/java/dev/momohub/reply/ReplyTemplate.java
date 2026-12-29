@@ -1,5 +1,7 @@
 package dev.momohub.reply;
 
+import static dev.momohub.Texts.t;
+
 import java.util.regex.Matcher;
 
 public final class ReplyTemplate {
@@ -28,11 +30,11 @@ public final class ReplyTemplate {
             if (next == '{') {
                 int end = template.indexOf('}', index + 2);
                 if (end < 0) {
-                    throw new IllegalArgumentException("捕获组缺少右花括号 }");
+                    throw new IllegalArgumentException(t("ui.capture_group_needs_a_closing_brace","捕获组缺少右花括号 }"));
                 }
                 String name = template.substring(index + 2, end);
                 if (name.isBlank()) {
-                    throw new IllegalArgumentException("捕获组名称不能为空");
+                    throw new IllegalArgumentException(t("ui.capture_group_name_cannot_be_empty","捕获组名称不能为空"));
                 }
                 appendGroup(result, matcher.group(name));
                 index = end;
@@ -57,7 +59,7 @@ public final class ReplyTemplate {
                     end++;
                 }
                 if (bestGroup < 0) {
-                    throw new IllegalArgumentException("不存在捕获组 $" + next);
+                    throw new IllegalArgumentException(t("reply.unknown_group","不存在捕获组 $%s",next));
                 }
                 appendGroup(result, matcher.group(bestGroup));
                 index = bestEnd;

@@ -21,12 +21,13 @@ import java.util.List;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Set;
+import static dev.momohub.Texts.t;
 
 public final class Preferences {
     private static final Gson JSON = new GsonBuilder().setPrettyPrinting().create();
     private transient Path file;
     private transient boolean invalid;
-    public boolean automatic=true;
+    public boolean automatic;
     public boolean autoReconnect=true;
     public int reconnectSeconds=10;
     public int mirror;
@@ -55,13 +56,13 @@ public final class Preferences {
     public transient Runnable calculateVaultPath=()->{};
     public transient Runnable clearVaultPath=()->{};
     public transient Runnable resetNearbyVaults=()->{};
-    public transient java.util.function.Supplier<String> storeReach=()->"进入世界后读取";
-    public transient java.util.function.Supplier<String> storePlan=()->"进入世界后计算";
+    public transient java.util.function.Supplier<String> storeReach=()->t("store.join_for_reach","进入世界后读取");
+    public transient java.util.function.Supplier<String> storePlan=()->t("store.join_for_plan","进入世界后计算");
     public final transient Automation automation=new Automation();
     public final transient ReplyQueue queue=new ReplyQueue();
     public transient dev.momohub.plugin.Plugins plugins;
     public transient SoulEngine camera;
-    public transient String soulUnavailable="请先进入世界";
+    public transient String soulUnavailable=t("common.join_world","请先进入世界");
     public static final java.util.Map<String,String> ACTIONS=java.util.Map.of(
         "island","展开灵动岛","soul.home","镜头归位","soul.walk","本体走向准星","soul.snap","按住吸附视角");
 

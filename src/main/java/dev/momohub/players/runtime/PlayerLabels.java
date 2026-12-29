@@ -1,5 +1,7 @@
 package dev.momohub.players.runtime;
 
+import static dev.momohub.Texts.t;
+
 import dev.momohub.platform.ScreenCompat;
 import dev.momohub.players.PlayerOptions;
 import dev.momohub.players.PlayerOptions.Detail;
@@ -72,7 +74,7 @@ final class PlayerLabels {
             if (details.contains(Detail.LATENCY))
                 parts.add(new Stat(info == null || info.getLatency() < 0 ? "— ms" : info.getLatency() + " ms", 0xFF82E9BF));
             if (details.contains(Detail.MODE))
-                parts.add(new Stat(info == null ? "模式未知" : info.getGameMode().getShortDisplayName().getString(), 0xFFCCE7FF));
+                parts.add(new Stat(info == null ? t("ui.unknown_mode","模式未知") : info.getGameMode().getShortDisplayName().getString(), 0xFFCCE7FF));
         }
         if (details.contains(Detail.DISTANCE))
             parts.add(new Stat(decimal(client.player.distanceTo(player)) + "m", 0xFFE3EAF3));

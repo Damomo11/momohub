@@ -15,7 +15,7 @@ class StoreIndexTest {
         TestItems.registries();
     }
 
-    @Test void smallerScanReplacesOnlyItsWarehouseAndSurvivesReload(@TempDir Path dir) {
+    @Test void completedScanReplacesAllPreviousRangesAndSurvivesReload(@TempDir Path dir) {
         var cache=new StoreCache(dir,"rescan",TestItems.registries());
         cache.barrels.putAll(cache.loading.join());
         var near=new BlockPos(1,0,0);
@@ -30,22 +30,28 @@ class StoreIndexTest {
         assertEquals(0,scan.index.size);
         scan.record(near,List.of(new ItemStack(Items.STONE,7)));
         assertEquals(34,cache.index(1).loose.get(stone));
+        assertEquals(5,cache.index(2).loose.get(stone));
         scan.commit();
         assertEquals(1,cache.index(1).size);
         assertEquals(7,cache.index(1).loose.get(stone));
         assertEquals(27*64-7,cache.index(1).capacity(stone));
         assertFalse(cache.barrels.containsKey(far));
-        assertEquals(5,cache.index(2).loose.get(stone));
+        assertEquals(0,cache.index(2).size);
         cache.save();
 
         var loaded=new StoreCache(dir,"rescan",TestItems.registries());
         loaded.barrels.putAll(loaded.loading.join());
-        assertEquals(Set.of(near,other),loaded.barrels.keySet());
+        assertEquals(Set.of(near),loaded.barrels.keySet());
         assertEquals(7,loaded.index(1).loose.get(stone));
-        var empty=loaded.new Scan(1);
-        empty.commit();
-        assertEquals(0,loaded.index(1).size);
+        var disjoint=loaded.new Scan(3);
+        disjoint.record(other,List.of());
+        disjoint.commit();
         assertEquals(Set.of(other),loaded.barrels.keySet());
+        assertEquals(0,loaded.index(1).size);
+        var empty=loaded.new Scan(3);
+        empty.commit();
+        assertEquals(0,loaded.index(3).size);
+        assertTrue(loaded.barrels.isEmpty());
     }
 
     @Test void pickupAndDepositIndicesFollowBarrelReplacementAndUnresolvedSlots() {

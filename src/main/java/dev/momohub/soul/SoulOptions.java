@@ -1,10 +1,12 @@
 package dev.momohub.soul;
 
+import static dev.momohub.Texts.t;
+
 public final class SoulOptions {
     public int speed=70, health=40, place=9, destroy=9, entity=6, crosshair;
     public transient java.util.function.BooleanSupplier controlScroll=()->false;
     public boolean cameraInertia=true, rememberCameraPos, entityInteract=true, autoReturnOnDamage=true;
-    public transient java.util.function.Supplier<String> reachLabel=()->"进入世界后读取";
+    public transient java.util.function.Supplier<String> reachLabel=()->t("store.join_for_reach","进入世界后读取");
     public boolean autoReach=true;
     public boolean autoRaiseReach, placement=true, shiftPassthrough=true;
     public boolean showBody=true, showHand, showHotbar=true, showStatusBars=true, clearVision=true;

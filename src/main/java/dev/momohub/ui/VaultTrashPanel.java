@@ -1,5 +1,7 @@
 package dev.momohub.ui;
 
+import static dev.momohub.Texts.t;
+
 import dev.momohub.vault.VaultTrash;
 import dev.momohub.vault.VaultTrash.Node;
 import dev.momohub.store.StoreSearch;
@@ -42,7 +44,7 @@ final class VaultTrashPanel {
 
     private void search(Node parent,String query) {
         for(var child:parent.children()) {
-            boolean found=query.isEmpty() || StoreSearch.index(child.label()).contains(query);
+            boolean found=query.isEmpty() || StoreSearch.index(child.label()+" "+child.displayName()).contains(query);
             if(child.group()) search(child,found?"":query);
             else if(found || child.icon().contains(query) || child.ids().getFirst().contains(query)
                 || alias(child.icon()).contains(query)) rows.add(new Entry(child,0));
@@ -84,22 +86,22 @@ final class VaultTrashPanel {
         icons.clear();
         var selected=new HashSet<>(trash.get().get());
         p.title(trash.label(),258,114,25,INK);
-        p.label("已选 "+selected.size()+" / "+VaultTrash.ROOT.ids().size(),380,115,17,BLUE);
+        p.label(t("common.selected_of","已选 %s/%s",selected.size(),VaultTrash.ROOT.ids().size()),380,115,17,BLUE);
         var scope=matches==null?VaultTrash.ROOT.ids():matches;
         if(!scope.isEmpty()) {
-            hub.configButton(p,"trashAll",537,96,102,matches==null?"全选":"全选结果",()->{
+            hub.configButton(p,"trashAll",537,96,102,matches==null?t("ui.select_all","全选"):t("ui.select_results","全选结果"),()->{
                 var next=new LinkedHashSet<>(trash.get().get());
                 next.addAll(scope);
                 trash.set().accept(matches==null?scope:List.copyOf(next));
                 save.run();
             });
-            hub.configButton(p,"trashClear",647,96,102,matches==null?"清空":"取消结果",()->{
+            hub.configButton(p,"trashClear",647,96,102,matches==null?t("ui.clear","清空"):t("ui.clear_results","取消结果"),()->{
                 var next=new LinkedHashSet<>(trash.get().get());
                 next.removeAll(scope);
                 trash.set().accept(List.copyOf(next));
                 save.run();
             });
-        } else p.center("没有匹配的物品",528,TOP+18,17,SUB);
+        } else p.center(t("ui.no_matching_items","没有匹配的物品"),528,TOP+18,17,SUB);
         boolean hot=hub.target("editClose",765,91,46,46,close);
         X.at(p,788,114,22,hot?ON:INK);
         for(int i=offset;i<Math.min(rows.size(),offset+LIMIT);i++) {
@@ -113,7 +115,8 @@ final class VaultTrashPanel {
             boolean overBox=node.group() && hub.target("trashCheck"+i,718,y,47,36,toggle);
             p.fill(round(x,y,798-x,36,10),alpha(ON,hover||overBox?36:full?29:node.group()?17:7));
             icons.add(new Hub.ItemIcon(node.icon(),x+22,y+18));
-            p.text(node.label(),x+44,y+18,17,full?BLUE:INK,node.group(),false);
+            int labelWidth=(node.group()?625:718)-x-44;
+            p.text(p.fit(node.displayName(),labelWidth,17,node.group()),x+44,y+18,17,full?BLUE:INK,node.group(),false);
             if(node.group()) {
                 p.center(count+" / "+node.ids().size(),659,y+18,16,count>0?BLUE:SUB);
                 (expanded.contains(node)?DOWN:NEXT).at(p,779,y+18,19,BLUE);
@@ -125,14 +128,14 @@ final class VaultTrashPanel {
             if(partial) p.fill(round(735,y+17,12,2,1),0xFFFFFF);
         }
         int footer=83+height()-35;
-        p.label("整组丢弃，保留副手及三种附魔以上的钻石装备。",259,footer,15,0x934622);
+        p.label(t("ui.drops_whole_stacks_keeps_offhand_items_and_diamond_gear_with_3_e","整组丢弃，保留副手及三种附魔以上的钻石装备。"),259,footer,15,0x934622);
         if(rows.size()>LIMIT) {
             int track=GAP*LIMIT-4,thumb=Math.max(22,track*LIMIT/rows.size());
             int y=TOP+(track-thumb)*offset/(rows.size()-LIMIT);
             p.fill(round(806,TOP,5,track,3),alpha(INK,20));
             p.fill(round(806,y,5,thumb,3),alpha(ON,151));
-            if(offset>0) hub.configButton(p,"trashPrev",609,footer-18,89,"上一页",()->scroll(-LIMIT));
-            if(offset+LIMIT<rows.size()) hub.configButton(p,"trashNext",708,footer-18,89,"下一页",()->scroll(LIMIT));
+            if(offset>0) hub.configButton(p,"trashPrev",609,footer-18,89,t("ui.previous","上一页"),()->scroll(-LIMIT));
+            if(offset+LIMIT<rows.size()) hub.configButton(p,"trashNext",708,footer-18,89,t("ui.next","下一页"),()->scroll(LIMIT));
         }
     }
 }

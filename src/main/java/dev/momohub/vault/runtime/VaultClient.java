@@ -1,5 +1,7 @@
 package dev.momohub.vault.runtime;
 
+import static dev.momohub.Texts.t;
+
 import dev.momohub.platform.ScreenCompat;
 import dev.momohub.Preferences;
 import dev.momohub.vault.VaultColors;
@@ -118,7 +120,7 @@ public final class VaultClient {
     private static void resetNearby() {
         var client=Minecraft.getInstance();
         if(client.player==null || client.level==null || indexedWorld!=client.level) {
-            ScreenCompat.overlay(client,Component.literal("请先进入世界"),false);
+            ScreenCompat.overlay(client,Component.literal(t("common.join_world","请先进入世界")),false);
             return;
         }
         selectAccount(client.player);
@@ -126,7 +128,7 @@ public final class VaultClient {
         int radius=options().resetRadius;
         int count=storage.resetNearby(server,dimension,pos.getX(),pos.getY(),pos.getZ(),radius);
         automation.resetNearby(pos,radius);
-        ScreenCompat.overlay(client,Component.literal("已重置本号 "+radius+" 格内的 "+count+" 条本地宝库记录"),false);
+        ScreenCompat.overlay(client,Component.literal(t("vault.reset_result","已重置本号 %s 格内的 %s 条本地宝库记录",radius,count)),false);
     }
 
     private static void worldChanged(ClientLevel world) {
@@ -185,7 +187,7 @@ public final class VaultClient {
         var cameraEntity=client.getCameraEntity();
         if(!enabled() || client.player==null || cameraEntity==null || indexedWorld!=client.level) {
             ScreenCompat.overlay(client,Component.literal(
-                !enabled()?"请先开启宝库追踪":"请先进入世界"),false);
+                !enabled()?t("ui.enable_vault_tracking_first","请先开启宝库追踪"):t("common.join_world","请先进入世界")),false);
             return;
         }
         selectAccount(client.player);
@@ -197,7 +199,7 @@ public final class VaultClient {
             .filter(target->showTarget(target,config))
             .map(Tracked::key).toList();
         if(stops.isEmpty()) {
-            ScreenCompat.overlay(client,Component.literal("水平半径 "+radius+" 格内没有符合条件的已加载宝库"),false);
+            ScreenCompat.overlay(client,Component.literal(t("vault.no_match_in_radius","水平半径 %s 格内没有符合条件的已加载宝库",radius)),false);
             return;
         }
         routeOrigin=pos;
@@ -218,8 +220,8 @@ public final class VaultClient {
             return;
         }
         if(optimal) stopSearch();
-        ScreenCompat.overlay(client,Component.literal("宝库路径 · "+route.size()+" 个 · "+
-            (optimal?"已求得最短路径":"正在优化，右键宝库锁定顺序")),false);
+        ScreenCompat.overlay(client,Component.literal(t("vault.route_count","宝库路径 · %s 个 · ",route.size())+
+            (optimal?t("ui.shortest_route_found","已求得最短路径"):t("ui.optimizing_right_click_a_vault_to_keep_this_order","正在优化，右键宝库锁定顺序"))),false);
     }
 
     private static InteractionResult onUseBlock(Player player, Level world, InteractionHand hand, BlockHitResult hit) {

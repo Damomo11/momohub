@@ -2,6 +2,7 @@ package dev.momohub;
 
 import java.util.List;
 import java.util.Locale;
+import static dev.momohub.Texts.t;
 
 /** Keep stable ids for saved preferences. Gameplay is deliberately outside this catalog. */
 public record Feature(String id, String name, Group group, String keywords, int accent) {
@@ -9,6 +10,7 @@ public record Feature(String id, String name, Group group, String keywords, int 
         AUTOMATION("自动化"), ASSIST("辅助"), EXPLORE("探索");
         public final String label;
         Group(String label) { this.label = label; }
+        public String displayName() { return t("feature.group."+name().toLowerCase(Locale.ROOT),label); }
     }
 
     public static final Feature SHULKER = new Feature("shulker", "快捷潜影盒优化", Group.ASSIST,
@@ -34,12 +36,13 @@ public record Feature(String id, String name, Group group, String keywords, int 
     }
     public boolean preview() { return this!=SHULKER && !hasForm(); }
 
-    public String fullName() {
-        return name;
-    }
+    @Override public String name() { return t("feature."+id,name); }
+
+    public String fullName() { return name(); }
 
     public boolean matches(String query) {
         String q = query.strip().toLowerCase(Locale.ROOT).replace(" ", "");
-        return (name + group.label + id + keywords.replace(" ", "")).contains(q);
+        return (name+name()+group.label+group.displayName()+id+keywords)
+            .toLowerCase(Locale.ROOT).replace(" ", "").contains(q);
     }
 }

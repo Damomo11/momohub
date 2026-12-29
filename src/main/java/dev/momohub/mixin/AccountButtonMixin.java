@@ -1,5 +1,7 @@
 package dev.momohub.mixin;
 
+import static dev.momohub.Texts.t;
+
 import dev.momohub.account.runtime.Accounts;
 import java.util.List;
 import net.fabricmc.loader.api.FabricLoader;
@@ -28,7 +30,7 @@ abstract class AccountButtonMixin extends Screen implements Accounts.ServerListL
         var widgets = children().stream().filter(AbstractWidget.class::isInstance)
             .map(AbstractWidget.class::cast).toList();
         if (momohub$accountButton == null || !widgets.contains(momohub$accountButton)) {
-            momohub$accountButton = addRenderableWidget(Button.builder(Component.literal("账号管理"),
+            momohub$accountButton = addRenderableWidget(Button.builder(Component.literal(t("ui.accounts","账号管理")),
                 button -> Accounts.open(this)).size(68, 20).build());
         }
         momohub$accountButton.setPosition(Math.max(4, width - 74), 6);

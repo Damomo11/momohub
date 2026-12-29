@@ -1,5 +1,7 @@
 package dev.momohub.ui;
 
+import static dev.momohub.Texts.t;
+
 import dev.momohub.platform.ScreenCompat;
 import com.mojang.blaze3d.platform.cursor.CursorTypes;
 import com.mojang.blaze3d.systems.RenderSystem;
@@ -32,6 +34,7 @@ public class HubScreen extends Screen {
     private final Preferences prefs;
     private DynamicTexture texture,snow;
     private BufferedImage canvas;
+    private net.minecraft.locale.Language language;
     private final LinkedHashSet<String> chord=new LinkedHashSet<>();
     private final Chords closing=new Chords();
     private boolean imeFocused;
@@ -44,6 +47,7 @@ public class HubScreen extends Screen {
         this.parent=parent;
         this.prefs=prefs;
         hub=new Hub(prefs,updates,this::onClose,text->minecraft.keyboardHandler.setClipboard(text));
+        language=net.minecraft.locale.Language.getInstance();
         // legacy-ime: hub.enableSystemInput(this::systemInput);
     }
 
@@ -81,6 +85,11 @@ public class HubScreen extends Screen {
     }
 
     @Override public void extractRenderState(GuiGraphicsExtractor g,int mx,int my,float tick) {
+        var selectedLanguage=net.minecraft.locale.Language.getInstance();
+        if(language!=selectedLanguage) {
+            language=selectedLanguage;
+            hub.refreshTranslations();
+        }
         layout();
         if(!minecraft.isWindowActive()) {
             hub.cancelDrag();
@@ -295,7 +304,7 @@ public class HubScreen extends Screen {
             field.enableInputMethods(true);
             var pane=new javax.swing.JOptionPane(field,javax.swing.JOptionPane.PLAIN_MESSAGE,
                 javax.swing.JOptionPane.OK_CANCEL_OPTION);
-            var dialog=pane.createDialog("搜索结构或群系");
+            var dialog=pane.createDialog(t("ui.search_structures_or_biomes","搜索结构或群系"));
             dialog.setAlwaysOnTop(true);
             field.addActionListener(event->pane.setValue(javax.swing.JOptionPane.OK_OPTION));
             javax.swing.SwingUtilities.invokeLater(field::requestFocusInWindow);

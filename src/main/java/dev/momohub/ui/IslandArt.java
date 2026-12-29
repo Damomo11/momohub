@@ -1,5 +1,7 @@
 package dev.momohub.ui;
 
+import static dev.momohub.Texts.t;
+
 import dev.momohub.plugin.Atlas.Point;
 import java.awt.*;
 import java.awt.image.BufferedImage;
@@ -10,7 +12,18 @@ import static dev.momohub.ui.Glyph.*;
 public final class IslandArt {
     public static final int WIDTH=456, HEADER=64, ROW=48, MAX=5;
     public static final int INK=0x122C4B, BLUE=0x095EA9, SOFT=0x2A4767;
+    public static final int SKIP_HIT=10, COPY_HIT=20;
+    private static final int COORDS_LEFT=178, COORDS_RIGHT=344, SKIP_LEFT=399;
     public static int height(int count) { return HEADER+Math.min(count,MAX)*ROW+(count==0?0:12); }
+    public static int hit(double x,double y,int visibleStops) {
+        if(x<0 || x>=WIDTH || y<0) return -1;
+        if(y<HEADER) return x>SKIP_LEFT?-3:-2;
+        int row=(int)((y-HEADER)/ROW);
+        if(row>=Math.min(MAX,visibleStops)) return -1;
+        if(x>SKIP_LEFT) return SKIP_HIT+row;
+        if(x>=COORDS_LEFT && x<COORDS_RIGHT) return COPY_HIT+row;
+        return row;
+    }
     public static void draw(BufferedImage frame,List<Point> stops,double x,double z,double yaw,int offset,int hover,boolean expanded) {
         draw(frame,stops,x,z,yaw,offset,hover,expanded,1.0);
     }
@@ -53,7 +66,7 @@ public final class IslandArt {
         g.setTransform(transform);
         p.title(p.fit(current.name(),163,20,true),66,31,20,INK);
         p.center(Math.round(current.distance(x,z))+" m",288,projection.isEmpty()?31:24,20,BLUE);
-        if(!projection.isEmpty()) p.center(projection+"换算",288,46,12,SOFT);
+        if(!projection.isEmpty()) p.center(t("plugin.coords_for_dimension","%s换算",projection),288,46,12,SOFT);
         if(expanded) {
             DOWN.at(p,376,32,21,hover==-2?BLUE:INK);
             X.at(p,421,32,21,hover==-3?BLUE:INK);
@@ -65,17 +78,20 @@ public final class IslandArt {
         if(expanded) for(int i=0;i<Math.min(MAX,stops.size()-offset);i++) {
             var q=stops.get(i+offset);
             int y=HEADER+i*ROW+ROW/2;
+            boolean copying=hover==i+COPY_HIT;
             p.fill(round(21,y-24,410,1,0),alpha(0xFFFFFF,122));
-            if(hover==i || hover==i+10) p.fill(round(12,y-22,430,44,14),alpha(0xFFFFFF,124));
+            if(hover==i || hover==i+SKIP_HIT) p.fill(round(12,y-22,430,44,14),alpha(0xFFFFFF,124));
             p.center(""+(i+1+offset),34,y,16,BLUE);
             p.label(p.fit(q.name(),123,16,false),56,y,16,INK);
-            p.label(q.coords(),184,y,16,SOFT);
+            if(copying) p.fill(round(COORDS_LEFT,y-15,COORDS_RIGHT-COORDS_LEFT,30,10),alpha(0xFFFFFF,160));
+            p.label(p.fit(q.coords(),136,16,false),184,y,16,copying?BLUE:SOFT);
+            COPY.at(p,330,y,14,copying?BLUE:SOFT);
             if(i+offset==0) CHECK.at(p,376,y,19,BLUE);
             else {
                 p.fill(round(349,y-15,54,30,15),alpha(0xFFFFFF,hover==i?196:101));
-                p.center("优先",376,y,15,BLUE);
+                p.center(t("ui.priority","优先"),376,y,15,BLUE);
             }
-            X.at(p,421,y,18,hover==i+10?0xAD2B54:SOFT);
+            X.at(p,421,y,18,hover==i+SKIP_HIT?0xAD2B54:SOFT);
         }
         if(expanded && stops.size()>MAX) {
             double step=(double)(MAX*ROW)/stops.size();

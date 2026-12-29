@@ -1,5 +1,7 @@
 package dev.momohub.ui;
 
+import static dev.momohub.Texts.t;
+
 import java.awt.*;
 import java.awt.image.BufferedImage;
 import java.awt.image.DataBufferInt;
@@ -9,7 +11,6 @@ import static dev.momohub.ui.Pen.*;
 
 public final class StorePanel {
     public static final int X=28,Y=172,CW=178,CH=73,COLS=4,ROWS=6;
-    public static final String[] CATEGORIES={"全部","建筑","装饰","红石","装备","工具","食物","材料","其他"};
     private static final int INK=0x193456,SUB=0x506B89,BLUE=0x2864AF,ON=0x1979CD;
     public record Tile(String name,int count,int remaining,int durability) {}
     public record State(boolean deposit,int category,int offset,int size,int barrels,int selected,
@@ -22,7 +23,9 @@ public final class StorePanel {
     }
     private static void button(Pen p,String label,int x,int y,int w,int h,boolean active,boolean enabled) {
         p.fill(round(x,y,w,h,13),active?(enabled?BLUE:0xA4B8CD):0xFFFFFF);
-        p.center(label,x+w/2,y+h/2-1,h>50?21:18,active?0xFFFFFF:enabled?BLUE:SUB);
+        int size=h>50?21:18;
+        while(size>14 && p.width(label,size,true)>w-10) size--;
+        p.center(p.fit(label,w-10,size,true),x+w/2,y+h/2-1,size,active?0xFFFFFF:enabled?BLUE:SUB);
     }
     private static void textInput(Pen p,LineEdit edit,int x,int y,int w,String hint,boolean focused) {
         int shift=edit.offset(w,Pen::inputWidth);
@@ -54,7 +57,7 @@ public final class StorePanel {
         p.fill(round(0,0,1060,682,26),alpha(0xDDEEFF,45));
         p.fill(round(14,14,746,654,21),new GradientPaint(0,14,alpha(0xFFFFFF,240),0,660,alpha(0xE6F2FF,232)));
         Art.pie(p,38,33,51);
-        p.title("木桶仓库",103,57,27,INK);
+        p.title(t("ui.barrel_storage","木桶仓库"),103,57,27,INK);
         p.fill(round(301,34,166,48,16),0xDFEBF9);
         p.fill(oval(998,20,43,43),alpha(0xFFFFFF,230));
         Glyph.X.at(p,1019,42,24,INK);
@@ -77,16 +80,18 @@ public final class StorePanel {
     }
 
     private static void footer(Pen p,State s) {
-        p.label(s.barrels+" 个木桶   ·   "+s.size+" 种物品",39,637,17,SUB);
+        String barrels=s.barrels==1?t("store.one_barrel","1 个木桶"):t("store.barrel_count","%s 个木桶",s.barrels);
+        String types=s.size==1?t("store.one_item_type","1 种物品"):t("store.item_types","%s 种物品",s.size);
+        p.label(barrels+" · "+types,39,637,17,SUB);
         p.text(p.fit(s.status,296,16,true),412,637,16,BLUE,true,true);
         if(s.deposit) {
-            p.center("已选 "+s.batchSize+" 种",615,637,17,BLUE);
-            p.center("清空",705,637,17,SUB);
+            p.center(t("store.selected","已选 %s 种",s.batchSize),615,637,17,BLUE);
+            p.center(t("ui.clear","清空"),705,637,17,SUB);
         } else {
             p.fill(round(583,626,22,22,6),s.showBoxes?ON:0xFFFFFF);
             p.line(round(583,626,22,22,6),alpha(ON,128),1);
             if(s.showBoxes) Glyph.CHECK.at(p,594,637,17,0xFFFFFF);
-            p.title("显示潜影盒",616,636,18,INK);
+            p.title(t("ui.shulker_boxes","显示潜影盒"),616,636,18,INK);
         }
     }
 
@@ -95,17 +100,20 @@ public final class StorePanel {
         System.arraycopy(((DataBufferInt)background.getRaster().getDataBuffer()).getData(),0,pixels,0,pixels.length);
         Pen p=new Pen(canvas);
         p.g.scale(canvas.getWidth()/1060.0,canvas.getHeight()/682.0);
-        button(p,"取出",304,37,80,42,!s.deposit,true);
-        button(p,"存入",384,37,80,42,s.deposit,true);
+        button(p,t("ui.withdraw","取出"),304,37,80,42,!s.deposit,true);
+        button(p,t("ui.deposit","存入"),384,37,80,42,s.deposit,true);
         p.fill(round(484,34,251,48,18),0xFFFFFF);
         p.line(round(484,34,251,48,18),alpha(ON,s.focus==1?200:54),1.4);
         Glyph.SEARCH.at(p,509,58,21,SUB);
-        textInput(p,query,531,58,162,"搜索物品",s.focus==1);
+        textInput(p,query,531,58,162,t("ui.search_items","搜索物品"),s.focus==1);
         if(!query.text().isEmpty()) Glyph.X.at(p,712,58,17,BLUE);
-        for(int i=0;i<CATEGORIES.length;i++) {
+        String[] categories={t("ui.all","全部"),t("ui.blocks","建筑"),t("ui.decor","装饰"),t("ui.redstone","红石"),
+            t("ui.gear","装备"),t("ui.tools","工具"),t("ui.food","食物"),t("ui.materials","材料"),t("ui.other","其他")};
+        for(int i=0;i<categories.length;i++) {
             int x=34+i*78;
             if(i==s.category) p.fill(round(x,108,69,39,17),BLUE);
-            p.text(CATEGORIES[i],x+34,127,18,i==s.category?0xFFFFFF:SUB,i==s.category,true);
+            int size=p.width(categories[i],18,i==s.category)>67?15:18;
+            p.text(categories[i],x+34,127,size,i==s.category?0xFFFFFF:SUB,i==s.category,true);
         }
         for(int i=0;i<s.tiles.size();i++) {
             var t=s.tiles.get(i);
@@ -126,8 +134,8 @@ public final class StorePanel {
                 p.fill(round(x+12,y+55,37.0*t.remaining/t.durability,4,2),t.remaining*4<t.durability?0xDC796E:0x42B994);
             }
         }
-        if(s.tiles.isEmpty()) p.center(s.busy?"正在读取木桶":!query.text().isEmpty()?"没有匹配的物品":
-            s.deposit?"背包中没有可存物品":"暂无库存",386,375,22,SUB);
+        if(s.tiles.isEmpty()) p.center(s.busy?t("ui.reading_barrels","正在读取木桶"):!query.text().isEmpty()?t("ui.no_matching_items","没有匹配的物品"):
+            s.deposit?t("ui.no_items_to_deposit","背包中没有可存物品"):t("ui.storage_is_empty","暂无库存"),386,375,22,SUB);
         int extra=(s.size+3)/4-ROWS;
         if(extra>0) {
             int h=Math.max(30,424*ROWS/(extra+ROWS));
@@ -140,9 +148,9 @@ public final class StorePanel {
             var d=s.detail;
             p.fill(round(866,212,90,90,24),0xFFFFFF);
             p.center(p.fit(d.name,230,22,true),911,328,22,INK);
-            if(d.durability>0) p.text("耐久  "+d.remaining+" / "+d.durability,911,360,17,SUB,false,true);
-            else if(!s.limit.isEmpty()) p.text(s.limit,911,360,16,SUB,false,true);
-            p.center("库存",851,403,17,SUB); p.center("背包",971,403,17,SUB);
+            if(d.durability>0) p.text(t("store.durability","耐久  %s / %s",d.remaining,d.durability),911,360,17,SUB,false,true);
+            else if(!s.limit.isEmpty()) p.text(p.fit(s.limit,230,16,false),911,360,16,SUB,false,true);
+            p.center(t("ui.stock","库存"),851,403,17,SUB); p.center(t("ui.inventory","背包"),971,403,17,SUB);
             p.center(""+s.stock,851,435,24,INK); p.center(""+s.player,971,435,24,INK);
             p.fill(round(910,392,1,55,0),0xC3D4E9);
             p.fill(round(798,473,226,47,12),0xFFFFFF);
@@ -150,23 +158,25 @@ public final class StorePanel {
             if(s.focus==2) textInput(p,amount,866,496,90,"",true);
             else p.center(""+s.amount,911,495,21,INK);
             if(s.amounts.boxes()>0) {
-                button(p,"一组",798,531,70,41,false,s.amounts.singles()>0);
-                button(p,"一盒",876,531,70,41,false,true);
-                button(p,"全部",954,531,70,41,false,true);
+                button(p,t("ui.stack","一组"),798,531,70,41,false,s.amounts.singles()>0);
+                button(p,t("ui.box","一盒"),876,531,70,41,false,true);
+                button(p,t("ui.all","全部"),954,531,70,41,false,true);
             } else {
-                button(p,"一组",798,531,108,41,false,true);
-                button(p,"全部",916,531,108,41,false,true);
+                button(p,t("ui.stack","一组"),798,531,108,41,false,true);
+                button(p,t("ui.all","全部"),916,531,108,41,false,true);
             }
         } else {
             Glyph.GRID.at(p,911,336,55,BLUE);
-            p.center(s.busy?"同步中":"选择物品",911,403,23,INK);
+            p.center(s.busy?t("ui.syncing","同步中"):t("ui.select_item","选择物品"),911,403,23,INK);
         }
         int whole=s.amounts.whole(s.amount);
-        String label=s.busy?"停止":s.deposit && s.batchSize>1?"存入 "+s.batchSize+" 种物品":
-            s.detail!=null && s.amounts.maximum()==0?(s.deposit?"木桶已满":s.limit.isEmpty()?"背包已满":s.limit):
-            whole>0 && s.amounts.allowed(s.amount)?"取出 "+whole+" 盒"+(s.amount==whole*s.amounts.perBox()?" · "+s.amount:" + "+(s.amount-whole*s.amounts.perBox())):
-            s.detail!=null && !s.amounts.allowed(s.amount)?(s.amount>s.amounts.maximum()?"最多 "+s.amounts.maximum():"余量无法取出"):
-            (s.deposit?"存入":"取出")+(s.detail==null?"":"  × "+s.amount);
+        String label=s.busy?t("ui.stop","停止"):s.deposit && s.batchSize>1?t("store.deposit_batch","存入 %s 种物品",s.batchSize):
+            s.detail!=null && s.amounts.maximum()==0?(s.deposit?t("ui.barrels_full","木桶已满"):s.limit.isEmpty()?t("ui.inventory_full","背包已满"):s.limit):
+            whole>0 && s.amounts.allowed(s.amount)?
+                (whole==1?t("store.withdraw_one_box","取出 1 盒"):t("store.withdraw_boxes","取出 %s 盒",whole))+
+                    (s.amount==whole*s.amounts.perBox()?" · "+s.amount:" + "+(s.amount-whole*s.amounts.perBox())):
+            s.detail!=null && !s.amounts.allowed(s.amount)?(s.amount>s.amounts.maximum()?t("store.maximum","最多 %s",s.amounts.maximum()):t("ui.cannot_withdraw_remainder","余量无法取出")):
+            (s.deposit?t("ui.deposit","存入"):t("ui.withdraw","取出"))+(s.detail==null?"":"  × "+s.amount);
         button(p,label,798,590,226,56,true,s.busy || s.amounts.allowed(s.amount) || s.batchSize>1);
         p.g.dispose();
     }

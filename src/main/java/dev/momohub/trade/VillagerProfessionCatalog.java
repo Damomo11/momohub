@@ -51,6 +51,7 @@ public final class VillagerProfessionCatalog {
         public String englishName() {
             return shortName;
         }
+        public String displayName() { return dev.momohub.Texts.t("profession."+shortName,chineseName); }
     }
 
     public static List<Entry> entries() {
@@ -58,7 +59,12 @@ public final class VillagerProfessionCatalog {
     }
 
     public static List<String> labels() {
-        return ENTRIES.stream().map(Entry::chineseName).toList();
+        return ENTRIES.stream().map(Entry::displayName).toList();
+    }
+
+    public static String displayName(String value) {
+        Entry entry=BY_KEY.get(canonicalKey(value));
+        return entry==null?null:entry.displayName();
     }
 
     public static String chineseName(String value) {

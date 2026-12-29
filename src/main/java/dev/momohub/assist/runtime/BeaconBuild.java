@@ -1,5 +1,7 @@
 package dev.momohub.assist.runtime;
 
+import static dev.momohub.Texts.t;
+
 import dev.momohub.platform.InventoryCompat;
 import dev.momohub.assist.BeaconPlan;
 import dev.momohub.assist.BeaconPlan.Cell;
@@ -48,12 +50,12 @@ final class BeaconBuild {
 
     private void check(BlockPos pos,boolean beacon) {
         if(obstruction!=null) return;
-        if(!world.isInWorldBounds(pos) || !world.getWorldBorder().isWithinBounds(pos)) status="超出建造范围";
-        else if(!world.hasChunkAt(pos)) status="请靠近以加载区块";
+        if(!world.isInWorldBounds(pos) || !world.getWorldBorder().isWithinBounds(pos)) status=t("ui.build_location_out_of_range","超出建造范围");
+        else if(!world.hasChunkAt(pos)) status=t("ui.move_closer_to_load_the_chunk","请靠近以加载区块");
         else {
             var state=world.getBlockState(pos);
             if(state.canBeReplaced() || (beacon && state.is(Blocks.BEACON))) return;
-            status="方块遮挡";
+            status=t("ui.block_in_the_way","方块遮挡");
         }
         obstruction=pos;
     }
@@ -78,7 +80,7 @@ final class BeaconBuild {
                 var state=world.getBlockState(beam);
                 if(state.getLightDampening()>=15 && !state.is(Blocks.BEDROCK)) {
                     obstruction=beam.immutable();
-                    status="光柱被挡";
+                    status=t("ui.beacon_beam_obstructed","光柱被挡");
                     break;
                 }
             }
@@ -88,7 +90,7 @@ final class BeaconBuild {
             return false;
         }
         if(remaining==0 && world.getBlockState(top).is(Blocks.BEACON)) {
-            status="满级信标已就位";
+            status=t("ui.full_beacon_already_in_place","满级信标已就位");
             return false;
         }
         if(remaining>0) {
@@ -103,15 +105,15 @@ final class BeaconBuild {
             material=plan.choose(iron,emerald,creative,material);
             if(material==Material.NONE) {
                 int need=creative?1:remaining;
-                status="铁块还差 "+(need-iron)+" 个 · 或绿宝石块还差 "+(need-emerald)+" 个";
+                status=t("beacon.materials_needed","铁块还差 %s 个 · 或绿宝石块还差 %s 个",need-iron,need-emerald);
                 return false;
             }
             slot=owner.inventoryMenu.findSlot(inv,material==Material.IRON?ironSlot:emeraldSlot).orElse(-1);
-            if(slot<0) { status="无法切换材料"; return false; }
+            if(slot<0) { status=t("ui.could_not_switch_materials","无法切换材料"); return false; }
         } else slot=-1;
-        if(!owner.mayBuild()) { status="当前模式无法建造"; return false; }
+        if(!owner.mayBuild()) { status=t("ui.building_unavailable_in_this_mode","当前模式无法建造"); return false; }
         warning=false;
-        status=remaining==0?"放置信标":(material==Material.IRON?"铁块":"绿宝石块")+" × "+remaining;
+        status=remaining==0?t("ui.place_beacon","放置信标"):(material==Material.IRON?t("ui.block_of_iron","铁块"):t("ui.block_of_emerald","绿宝石块"))+" × "+remaining;
         findTarget(plan);
         return true;
     }
@@ -147,9 +149,9 @@ final class BeaconBuild {
             else if(hit==null && distance<closestOutside) { target=at; closestOutside=distance; }
         }
         if(hit!=null) return;
-        if(target!=null) status="走近高亮位置";
-        else if(occupied!=null) { target=occupied; status="请让开高亮位置"; }
-        else { target=unsupported; status="请补充支撑方块"; }
+        if(target!=null) status=t("ui.move_closer_to_the_highlight","走近高亮位置");
+        else if(occupied!=null) { target=occupied; status=t("ui.move_out_of_the_highlighted_position","请让开高亮位置"); }
+        else { target=unsupported; status=t("ui.add_a_support_block","请补充支撑方块"); }
         if(target!=null) status+=" · "+target.toShortString();
     }
 
@@ -158,26 +160,26 @@ final class BeaconBuild {
         pending=null;
         boolean beacon=pos.equals(top);
         if(!(beacon?state.is(Blocks.BEACON):state.is(BlockTags.BEACON_BASE_BLOCKS)))
-            result="放置未获确认，已停止 · "+pos.toShortString();
-        else if(beacon) result="信标已放置 · 右键信标选择效果";
+            result=t("beacon.placement_unconfirmed","放置未获确认，已停止 · %s",pos.toShortString());
+        else if(beacon) result=t("ui.beacon_placed_right_click_to_choose_an_effect","信标已放置 · 右键信标选择效果");
     }
 
     String advance(Minecraft client) {
         if(result!=null) return result;
-        if(pending!=null) return ++waitTicks>100?"放置确认超时，已停止":null;
+        if(pending!=null) return ++waitTicks>100?t("ui.stopped_placement_confirmation_timed_out","放置确认超时，已停止"):null;
         if(owner.getInventory().getSelectedSlot()!=selected || !owner.getMainHandItem().is(Items.BEACON))
-            return "已停止部署信标";
+            return t("ui.beacon_building_stopped","已停止部署信标");
         if(cooldown>0) { cooldown--; return null; }
         if(!inspect()) return status;
         if(hit==null || owner.isUsingItem() || client.gameMode.isDestroying()) return null;
         if(slot>=0) swap(client);
         try {
             var item=remaining==0?Items.BEACON:material==Material.IRON?Items.IRON_BLOCK:Items.EMERALD_BLOCK;
-            if(!owner.getMainHandItem().is(item)) return "切换材料失败，已停止";
+            if(!owner.getMainHandItem().is(item)) return t("ui.stopped_could_not_switch_materials","切换材料失败，已停止");
             pending=target;
             waitTicks=0;
             if(!client.gameMode.useItemOn(owner,InteractionHand.MAIN_HAND,hit).consumesAction())
-                return "无法放置 · "+target.toShortString();
+                return t("beacon.cannot_place","无法放置 · %s",target.toShortString());
             cooldown=1;
             return null;
         } finally {

@@ -1,5 +1,7 @@
 package dev.momohub.store.runtime;
 
+import static dev.momohub.Texts.t;
+
 import dev.momohub.platform.InventoryCompat;
 import java.util.*;
 import net.minecraft.client.Minecraft;
@@ -65,12 +67,12 @@ final class BoxTransfer {
     }
     boolean extract(Minecraft client,AbstractContainerMenu menu) {
         if(!menu.getCarried().isEmpty() || item.count(Stock.read(menu))!=initial-extracted) {
-            error="盒内物品不符"; return true;
+            error=t("ui.unexpected_shulker_contents","盒内物品不符"); return true;
         }
         int reserved=menu.findSlot(client.player.getInventory(),playerSlot).orElse(-1);
-        if(reserved<27) { error="盒子槽位异常"; return true; }
+        if(reserved<27) { error=t("ui.unexpected_shulker_box_slot","盒子槽位异常"); return true; }
         int n=new BarrelTransfer(client,menu,item,false).move(limit-extracted,reserved);
-        if(n<=0) { error="无法继续取货"; return true; }
+        if(n<=0) { error=t("ui.can_t_continue_withdrawal","无法继续取货"); return true; }
         extracted+=n;
         return extracted>=limit;
     }

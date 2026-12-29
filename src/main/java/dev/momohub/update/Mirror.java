@@ -23,6 +23,14 @@ public enum Mirror {
     Mirror(String host) { this(host,host); }
     Mirror(String label,String host) { this.label=label;this.host=host; }
 
+    public String displayName() {
+        return switch(this) {
+            case AUTO -> dev.momohub.Texts.t("update.mirror_auto",label);
+            case OFFICIAL -> dev.momohub.Texts.t("update.mirror_official",label);
+            default -> label;
+        };
+    }
+
     public static Mirror of(int n) {
         return n>=0 && n<values().length ? values()[n] : AUTO;
     }

@@ -491,6 +491,7 @@ class HubTest {
     }
 
     @Test void settingsCopyProjectAndIssueLinks() {
+        prefs.automatic=true;
         paint(); click(671,112);
         click(523,190);
         click(210,190);
@@ -1028,8 +1029,8 @@ class HubTest {
     @Test void preferencesRoundTripAndRecover(@TempDir Path dir) throws Exception {
         Path config=dir.resolve("config/momohub.json");
         Preferences p=Preferences.load(config);
-        assertTrue(p.automatic);
-        p.automatic=false;
+        assertFalse(p.automatic);
+        p.automatic=true;
         p.scale=85; p.size=0;
         p.shortcuts.put("hub","Ctrl+G");
         p.toggle("trade");
@@ -1037,7 +1038,7 @@ class HubTest {
         p.favorites.add("vault");
         assertTrue(p.save());
         Preferences loaded=Preferences.load(config);
-        assertFalse(loaded.automatic);
+        assertTrue(loaded.automatic);
         assertEquals(85,loaded.scale);
         assertEquals(0,loaded.size);
         assertEquals(p.shortcuts,loaded.shortcuts);
@@ -1046,7 +1047,7 @@ class HubTest {
         assertEquals(p.favorites,loaded.favorites);
         Files.writeString(config,"{bad");
         Preferences recovered=Preferences.load(config);
-        assertTrue(recovered.automatic);
+        assertFalse(recovered.automatic);
         assertTrue(recovered.save());
         try(var files=Files.list(config.getParent())) { assertEquals(2,files.count()); }
     }

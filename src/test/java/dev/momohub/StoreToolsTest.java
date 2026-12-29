@@ -1,6 +1,6 @@
 package dev.momohub;
 
-import dev.momohub.store.RingPlan;
+import dev.momohub.store.AislePlan;
 import dev.momohub.store.StoreSearch;
 import dev.momohub.store.StoreAmount;
 import java.util.HashSet;
@@ -40,17 +40,26 @@ class StoreToolsTest {
         assertTrue(name.contains("ys"));
         assertTrue(StoreSearch.index("钻石镐").contains("zsg"));
     }
-    @Test void ringFitsAndCloses() {
-        for(double x:new double[]{.01,.25,.5,.97}) for(double y:new double[]{.06,.5,.62,.99})
-            for(double reach:new double[]{2,2.5,4.5,5,6,8.5,12,32,64}) {
-                var loop=RingPlan.ring(reach,x,y);
-                assertTrue(loop.size()>=8);
-                assertEquals(loop.size(),new HashSet<>(loop).size());
-                for(int i=0;i<loop.size();i++) {
-                    var a=loop.get(i);
-                    var b=loop.get((i+1)%loop.size());
-                    assertTrue(RingPlan.nearest(a,x,y)<=reach);
-                    assertEquals(1,Math.abs(a.u()-b.u())+Math.abs(a.v()-b.v()),()->"Gap: "+a+" "+b+" at "+x+" "+y+" "+reach);
+    @Test void compactWarehouseLeavesAnOpenAisle() {
+        for(double x:new double[]{.01,.5,.97}) for(double z:new double[]{.01,.5,.97})
+            for(double reach:new double[]{2,2.5,4.5,6,8.5,12,64}) {
+                var plan=AislePlan.build(reach,x,1.62,z);
+                assertFalse(plan.isEmpty());
+                assertEquals(0,plan.size()%5);
+                var cells=new HashSet<>(plan);
+                assertEquals(plan.size(),cells.size());
+                for(int slice=0;slice<plan.size()/5;slice++) {
+                    assertFalse(cells.contains(new AislePlan.Cell(0,0,slice)));
+                    assertFalse(cells.contains(new AislePlan.Cell(0,1,slice)));
+                    assertTrue(cells.contains(new AislePlan.Cell(0,2,slice)));
+                    for(int side:new int[]{-1,1}) for(int y=0;y<2;y++)
+                        assertTrue(cells.contains(new AislePlan.Cell(side,y,slice)));
+                }
+                for(var cell:plan) {
+                    double dx=x-Math.clamp(x,cell.across()+.001,cell.across()+.999);
+                    double dy=1.62-Math.clamp(1.62,cell.up()+.001,cell.up()+.999);
+                    double dz=z-Math.clamp(z,cell.forward()+.001,cell.forward()+.999);
+                    assertTrue(dx*dx+dy*dy+dz*dz<=reach*reach);
                 }
             }
     }
