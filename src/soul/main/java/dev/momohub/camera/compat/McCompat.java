@@ -12,9 +12,10 @@ import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 
 /**
- * Runtime compatibility bridge across Minecraft 26.1, 26.2, and 26.3.
+ * Runtime compatibility bridge across Minecraft 26.1 through 26.4.1.
  */
 public final class McCompat {
+    public static final boolean MC264 = resourceExists("net/minecraft/commands/SuggestionBox.class");
     private static final boolean HAS_LEVEL_EXTRACTOR = resourceExists("net/minecraft/client/renderer/extract/LevelExtractor.class");
     private static final boolean HAS_ITEM_ACTIVATION = resourceExists("net/minecraft/client/player/ItemActivation.class");
 

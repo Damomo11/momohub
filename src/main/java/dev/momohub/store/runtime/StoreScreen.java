@@ -350,7 +350,7 @@ final class StoreScreen extends Screen {
     @Override public boolean mouseClicked(MouseButtonEvent e,boolean twice) {
         int x=x(e.x()),y=y(e.y());
         if(preview!=null && e.hasAltDown() && x>=previewX && x<previewX+388 && y>=previewY && y<previewY+180) return true;
-        if(e.button()!=0) return true;
+        if(e.button()!=MOUSE_BUTTON_LEFT) return true;
         if(x>=996 && x<1046 && y>=18 && y<66) { onClose(); return true; }
         if(store.busy()) {
             if(x>=798 && x<1024 && y>=590 && y<646) submit();

@@ -50,6 +50,7 @@ public final class Preferences {
     public static final class StoreOptions {
         public boolean servux=true, cushion, quickShulker, showBoxes=true, autoReach=true;
         public int radius=32, reach=6, probeLimit=10;
+        public int aisleAxis; // 0 auto, 1 east-west, 2 north-south
     }
     public transient Runnable syncStore=()->{};
     public transient Runnable buildStore=()->{};
@@ -193,6 +194,7 @@ public final class Preferences {
         if(value.players==null) value.players=new PlayerOptions();
         value.players.normalize();
         if(value.store==null) value.store=new StoreOptions();
+        if(value.store.aisleAxis<0 || value.store.aisleAxis>2) value.store.aisleAxis=0;
         value.store.radius=Math.clamp(value.store.radius,1,128);
         value.store.reach=Math.clamp(value.store.reach,1,64);
         value.store.probeLimit=Math.clamp(value.store.probeLimit,2,64);

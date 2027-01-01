@@ -1,5 +1,5 @@
 plugins {
-    id 'net.fabricmc.fabric-loom' version '1.18.4'
+    id 'net.fabricmc.fabric-loom' version '1.19.7'
 }
 
 group = 'dev.momohub'
@@ -44,6 +44,22 @@ tasks.withType(JavaCompile).configureEach { options.encoding = 'UTF-8' }
 compileJava.options.release = 21
 configurations.compileClasspath.attributes.attribute(TargetJvmVersion.TARGET_JVM_VERSION_ATTRIBUTE, 25)
 apply from: 'variants.gradle'
+// AutoCarpet's 26.3 bytecode calls a float overload removed in 26.4.
+// Rebuild the constant pool so the shared jar only references Java's clamp.
+ext.updateCarpetClamp = { byte[] bytes ->
+    def node = new org.objectweb.asm.tree.ClassNode()
+    new org.objectweb.asm.ClassReader(bytes).accept(node, 0)
+    node.methods.each { method ->
+        method.instructions.each { insn ->
+            if (insn instanceof org.objectweb.asm.tree.MethodInsnNode &&
+                insn.owner == 'net/minecraft/util/Mth' && insn.name == 'clamp' && insn.desc == '(FFF)F')
+                insn.owner = 'java/lang/Math'
+        }
+    }
+    def writer = new org.objectweb.asm.ClassWriter(0)
+    node.accept(writer)
+    writer.toByteArray()
+}
 apply from: 'carpet.gradle'
 apply from: 'soul.gradle'
 

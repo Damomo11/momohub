@@ -110,7 +110,7 @@ public final class BucketAim {
         boolean waterlogTarget = !sneaking
                 && content == Fluids.WATER
                 && targetState.getBlock() instanceof LiquidBlockContainer container
-                && container.canPlaceLiquid(player, level, targetPos, targetState, content);
+                && canPlace(container, player, level, targetPos, targetState, content);
 
         Direction targetSide = target.getDirection();
         float[] angles = findAimForPlaceFace(
@@ -250,7 +250,7 @@ public final class BucketAim {
             if (!sneaking
                     && content == Fluids.WATER
                     && supportState.getBlock() instanceof LiquidBlockContainer container
-                    && container.canPlaceLiquid(player, level, supportPos, supportState, content)) {
+                    && canPlace(container, player, level, supportPos, supportState, content)) {
                 continue;
             }
             Direction supportFace = dir.getOpposite();
@@ -364,7 +364,13 @@ public final class BucketAim {
         Vec3 direction = to.subtract(from);
         double horizontal = Math.sqrt(direction.x * direction.x + direction.z * direction.z);
         float yaw = Mth.wrapDegrees((float) Math.toDegrees(Math.atan2(-direction.x, direction.z)));
-        float pitch = Mth.clamp((float) -Math.toDegrees(Math.atan2(direction.y, horizontal)), -90.0F, 90.0F);
+        float pitch = Math.clamp((float) -Math.toDegrees(Math.atan2(direction.y, horizontal)), -90.0F, 90.0F);
         return new float[]{yaw, pitch};
+    }
+    private static boolean canPlace(LiquidBlockContainer container, LocalPlayer player, ClientLevel level,
+                                    BlockPos pos, BlockState state, Fluid fluid) {
+        return dev.momohub.camera.compat.McCompat.MC264
+                ? dev.momohub.v264.CameraCompat.canPlace(container, player, level, pos, state, fluid)
+                : container.canPlaceLiquid(player, level, pos, state, fluid);
     }
 }

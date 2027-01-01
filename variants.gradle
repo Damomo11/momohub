@@ -1,9 +1,11 @@
 // Compile the Minecraft-facing classes against each platform. UI, preferences
 // and the signed updater remain a single Java 21 implementation in the outer jar.
+apply from: 'gui264.gradle'
 def platforms = [
     legacy: ['1.21.11','0.141.4+1.21.11','17.0.0'],
     v262: ['26.2','0.161.0+26.2','20.0.3'],
-    v263: ['26.3','0.169.4+26.3','21.0.3']
+    v263: ['26.3','0.169.4+26.3','21.0.3'],
+    v264: ['26.4.1','0.170.1+26.4.1','21.0.3']
 ]
 subprojects { variant ->
     def legacyBuild = variant.name == 'legacy'
@@ -19,20 +21,25 @@ subprojects { variant ->
     dependencies {
         minecraft "com.mojang:minecraft:${game}"
         if (legacyBuild) mappings loom.officialMojangMappings()
-        add(legacyBuild?'modImplementation':'implementation',"net.fabricmc:fabric-loader:${loader_version}")
+        def loader = suffix=='v264' ? '0.20.1' : loader_version
+        add(legacyBuild?'modImplementation':'implementation',"net.fabricmc:fabric-loader:${loader}")
         add(legacyBuild?'modImplementation':'implementation',"net.fabricmc.fabric-api:fabric-api:${api}")
         add(legacyBuild?'modCompileOnly':'compileOnly',"com.terraformersmc:modmenu:${menu}") { transitive = false }
         compileOnly files(rootProject.sourceSets.main.output.classesDirs)
     }
     def sources=tasks.register('platformSources',Sync) {
         inputs.file(rootProject.file('variants.gradle'))
+        if (suffix=='v264') inputs.file(rootProject.file('gui264.gradle'))
         into layout.buildDirectory.dir('generated/platform')
         // API differences live in compilable Java files. Each variant overrides only
         // the adapters that differ from 26.1, keeping gameplay code identical.
         def adapters=rootProject.file(legacyBuild?'src/platform/legacy':'src/platform/modern')
         from(adapters) {
             filteringCharset='UTF-8'
-            filter { String s -> s.replace('dev.momohub.platform', "dev.momohub.${suffix}.platform") }
+            filter { String s ->
+                s=s.replace('dev.momohub.platform', "dev.momohub.${suffix}.platform")
+                return suffix=='v264' ? rootProject.gui264(s) : s
+            }
         }
         from(rootProject.file('src/main/java')) {
             exclude { file -> !file.directory && new File(adapters,file.path).isFile() }
@@ -93,7 +100,7 @@ subprojects { variant ->
                     s=s.replace('@Mixin(Minecraft.class) // screen owner','@Mixin(net.minecraft.client.gui.Gui.class)')
                     s=s.replace('"renderArmWithItem"', '"submitArmWithItem"')
                 }
-                if(suffix=='v263') s=s.replace('com.mojang.blaze3d.textures.FilterMode','com.mojang.renderpearl.api.textures.FilterMode')
+                if(suffix in ['v263','v264']) s=s.replace('com.mojang.blaze3d.textures.FilterMode','com.mojang.renderpearl.api.textures.FilterMode')
                     .replace('Util.getPlatform().openUri(', 'com.mojang.blaze3d.Blaze3D.openUri(')
                     .replace('com.mojang.authlib.yggdrasil.ProfileResult','com.mojang.authlib.services.ProfileResult')
                     .replace('com.mojang.authlib.yggdrasil.YggdrasilAuthenticationService','com.mojang.authlib.services.MinecraftServicesDiscoveryService')
@@ -102,6 +109,13 @@ subprojects { variant ->
                     .replace('YggdrasilAuthenticationService authentication','MinecraftServicesDiscoveryService authentication')
                     .replace('ItemInHandRenderer', 'FirstPersonHandsAndItemsRenderer')
                     .replace('isKeyDown(client.getWindow(),','isKeyDown(')
+                if(suffix=='v264') {
+                    s=s.replace('w.visible','w.isVisible()')
+                        .replace('client.getProxy());','client.getProxy(), net.minecraft.SharedConstants.getCurrentVersion().id());')
+                        .replace('GuiGraphicsExtractor graphics, DeltaTracker delta','GuiGraphicsExtractor graphics')
+                        .replace('}, Style.EMPTY);','}, null, Style.EMPTY);')
+                    return rootProject.gui264(s)
+                }
                 return s
             }
         }

@@ -10,6 +10,7 @@ public final class VersionAdapter implements LanguageAdapter {
     static String variant(String game) {
         return switch(game) {
             case "1.21.11" -> "legacy.";
+            case "26.4", "26.4.1" -> "v264.";
             default -> game.startsWith("26.3") ? "v263." : game.startsWith("26.2") ? "v262." : "";
         };
     }

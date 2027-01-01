@@ -14,9 +14,15 @@ MomoHub is a Fabric mod that brings automation and gameplay utilities into one i
 
 ## Installation
 
-Download the JAR from [Releases](https://github.com/Damomo11/momohub/releases) and install it with Fabric Loader 0.19.5 or newer and the Fabric API for your Minecraft version.
+Download the JAR from [Releases](https://github.com/Damomo11/momohub/releases) and install the Fabric API for your Minecraft version. Use Fabric Loader 0.20.0 or newer for 26.4 and 26.4.1, or 0.19.5 or newer for earlier versions.
 
-The universal JAR supports Minecraft 1.21.11 and 26.1–26.3. Use Java 21 or newer for 1.21.11 and Java 25 or newer for 26.x.
+For a manual install, use the universal JAR ending in `mc1.21.11-26.4.1.jar`. Install only one MomoHub JAR. The file ending in `26.3.jar` lets older installations update in-game.
+
+| Minecraft | Java | Fabric Loader |
+| --- | --- | --- |
+| 1.21.11 | 21+ | 0.19.5+ |
+| 26.1, 26.1.1, 26.1.2, 26.2, 26.3 | 25+ | 0.19.5+ |
+| 26.4, 26.4.1 | 25+ | 0.20.0+ |
 
 Open MomoHub with `/momohub` in-game or through Mod Menu. Carpet map printing requires Litematica and MaLiLib on 26.x. Free camera requires MaLiLib on 26.x.
 

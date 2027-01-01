@@ -2,7 +2,6 @@ package dev.momohub.camera.mixin;
 
 import dev.momohub.camera.camera.CameraState;
 import dev.momohub.camera.render.HudRenderGuard;
-import net.minecraft.client.DeltaTracker;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.Hud;
@@ -28,7 +27,7 @@ public abstract class MixinGuiCameraPlayer {
     }
 
     @Inject(method = "extractItemHotbar", at = @At("HEAD"), cancellable = true, require = 0)
-    private void momohub_camera$hideHotbar(GuiGraphicsExtractor graphics, DeltaTracker deltaTracker, CallbackInfo ci) {
+    private void momohub_camera$hideHotbar(CallbackInfo ci) {
         if (HudRenderGuard.shouldHideHotbar()) {
             ci.cancel();
         }

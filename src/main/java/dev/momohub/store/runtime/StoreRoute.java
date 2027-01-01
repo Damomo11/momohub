@@ -8,8 +8,13 @@ import net.minecraft.core.Direction;
 final class StoreRoute {
     private final boolean eastWest;
     private final NavigableSet<Integer> centers=new TreeSet<>();
+    private final Set<Integer> narrow=new HashSet<>();
 
     StoreRoute(Collection<BlockPos> barrels,BlockPos origin,Direction facing) {
+        this(barrels,origin,facing,0);
+    }
+
+    StoreRoute(Collection<BlockPos> barrels,BlockPos origin,Direction facing,int axis) {
         // End caps and decorative gaps make barrel facing unreliable. Compare continuous
         // runs in both directions, using the player's two-block opening to find aisles.
         var grid=barrels instanceof Set<?> ? barrels : new HashSet<>(barrels);
@@ -30,8 +35,22 @@ final class StoreRoute {
         // Prefer the opening the player is actually standing in when the two axes disagree.
         boolean inXGap=insideGap(xs,origin.getX());
         boolean inZGap=insideGap(zs,origin.getZ());
-        eastWest=inXGap!=inZGap?inZGap:xLinks==zLinks?facing.getAxis()==Direction.Axis.X:xLinks>zLinks;
+        eastWest=switch(axis) {
+            case 1 -> true;
+            case 2 -> false;
+            default -> inXGap!=inZGap?inZGap:xLinks==zLinks?facing.getAxis()==Direction.Axis.X:xLinks>zLinks;
+        };
         centers.addAll(eastWest?zGaps:xGaps);
+        var walls=eastWest?zs:xs;
+        for(int center:centers) {
+            int cell=center/2;
+            if(center%2==0 && walls.containsKey(cell-1) && walls.containsKey(cell+1)) narrow.add(center);
+        }
+        if(axis!=0 && centers.isEmpty()) {
+            int center=2*across(origin);
+            centers.add(center);
+            narrow.add(center);
+        }
     }
 
     private static boolean insideGap(NavigableMap<Integer,Integer> counts,int coordinate) {
@@ -63,10 +82,42 @@ final class StoreRoute {
     }
 
     boolean sameAisle(BlockPos feet,BlockPos barrel) {
-        return !centers.isEmpty() && aisle(feet)==aisle(barrel);
+        int center=aisle(barrel);
+        if(narrow.contains(center)) return across(feet)==center/2;
+        return !centers.isEmpty() && aisle(feet)==center;
+    }
+
+    // A wide or unrecognized opening may have several valid standing cells.
+    BlockPos station(BlockPos barrel,int floorY) {
+        int center=aisle(barrel);
+        if(!narrow.contains(center)) return null;
+        return eastWest?new BlockPos(barrel.getX(),floorY,center/2):new BlockPos(center/2,floorY,barrel.getZ());
+    }
+
+    void orderPickup(Deque<BlockPos> pending,BlockPos origin,java.util.function.Predicate<BlockPos> inReach) {
+        if(pending.size()<2) return;
+        var near=new ArrayList<BlockPos>();
+        pending.removeIf(p->{
+            if(!inReach.test(p)) return false;
+            near.add(p);
+            return true;
+        });
+        var nearest=Comparator.<BlockPos>comparingDouble(origin::distSqr).thenComparingLong(BlockPos::asLong);
+        if(centers.isEmpty()) {
+            var sorted=new ArrayList<>(pending);
+            sorted.sort(nearest);
+            pending.clear();
+            pending.addAll(sorted);
+        } else order(pending,origin,true);
+        near.sort(nearest.reversed());
+        near.forEach(pending::addFirst);
     }
 
     void order(Deque<BlockPos> pending,BlockPos origin) {
+        order(pending,origin,false);
+    }
+
+    private void order(Deque<BlockPos> pending,BlockPos origin,boolean pickup) {
         if(pending.size()<2) return;
         var lanes=new TreeMap<Integer,List<BlockPos>>(Comparator
             .comparingInt((Integer c)->Math.abs(c-2*across(origin))).thenComparingInt(c->c));
@@ -76,8 +127,19 @@ final class StoreRoute {
         for(var lane:lanes.values()) {
             var limits=lane.stream().mapToInt(this::along).summaryStatistics();
             // From the middle visit the shorter arm first, then sweep to the far end.
-            int sign=start-limits.getMin()<=limits.getMax()-start?-1:1;
             int from=start;
+            int first=start-limits.getMin()<=limits.getMax()-start?-1:1;
+            if(pickup) {
+                // Most withdrawals finish at the first stocked section.
+                int nearest=0;
+                for(var pos:lane) {
+                    int delta=along(pos)-from;
+                    if(delta!=0 && (nearest==0 || Math.abs(delta)<Math.abs(nearest)
+                        || Math.abs(delta)==Math.abs(nearest) && delta<nearest)) nearest=delta;
+                }
+                if(nearest!=0) first=Integer.signum(nearest);
+            }
+            int sign=first;
             lane.sort(Comparator.<BlockPos>comparingInt(p->sign*(along(p)-from)>=0?0:1)
                 .thenComparingInt(p->Math.abs(along(p)-from))
                 .thenComparingDouble(p->-p.distSqr(origin))

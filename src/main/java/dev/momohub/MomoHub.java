@@ -50,7 +50,7 @@ public final class MomoHub implements ClientModInitializer {
         if(!engines.isEmpty()) {
             settings.camera=engines.getFirst();
             settings.camera.configure(settings.soulOptions(),settings::save);
-        } else settings.soulUnavailable=game.startsWith("1.")?t("ui.requires_minecraft_26_1_26_3","需要 Minecraft 26.1–26.3"):
+        } else settings.soulUnavailable=game.startsWith("1.")?t("ui.requires_minecraft_26_1_26_3","需要 Minecraft 26.1–26.4.1"):
             loader.isModLoaded("malilib")?t("ui.free_camera_unavailable_check_versions","相机模块未加载，请检查版本"):t("ui.requires_a_matching_version_of_malilib","需要对应版本的 MaLiLib");
         settings.soulOptions().controlScroll=Keys::controlScroll;
         Keys.configure(settings);

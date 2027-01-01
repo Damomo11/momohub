@@ -181,8 +181,7 @@ public final class StoreClient {
             if(current==null) {
                 if(!unpacking && allowUnpack && moved<wanted) {
                     unpacking=true;
-                    var origin=client.player.blockPosition();
-                    index().positions(key,false).stream().sorted(Comparator.comparingDouble(origin::distSqr)).forEach(targets::add);
+                    queuePickup(index().positions(key,false));
                     if(!targets.isEmpty()) return;
                 }
                 complete(); return;
@@ -235,10 +234,11 @@ public final class StoreClient {
             skip(); return;
         }
         double reach=BarrelBuilder.reach(client,prefs);
-        if(route==null) route=new StoreRoute(cache.barrels.keySet(),owner.blockPosition(),owner.getDirection());
         var hit=StoreWalk.barrelHit(owner,owner.getEyePosition(),current,reach,route);
         if(travel.moving() || hit==null) {
-            if(prefs.store.cushion && !walk.moving() && travel.step(client,current,reach)) return;
+            var station=route.station(current,owner.blockPosition().getY());
+            if(prefs.store.cushion && !walk.moving() && (travel.moving() || !StoreWalk.atStation(station,owner.blockPosition()))
+                && travel.step(client,station==null?current:station,reach)) return;
             if(!walk.step(client,current,reach,route)) skip();
             return;
         }
@@ -277,7 +277,7 @@ public final class StoreClient {
         if(!cache.barrels.isEmpty()) warehouse=cache.barrels.values().iterator().next().warehouse();
         else warehouse=origin.asLong();
         scan=cache.new Scan(warehouse);
-        route=new StoreRoute(found,origin,owner.getDirection());
+        route=new StoreRoute(found,origin,owner.getDirection(),prefs.store.aisleAxis);
         targets.addAll(found);
         total=targets.size(); missed=0;
         note="";
@@ -509,7 +509,7 @@ public final class StoreClient {
         batch.clear(); batchTotal=batchDone=0;
         // Cancelled local click predictions are not a confirmed server snapshot.
         looseTargets=Collections.emptyIterator();
-        if(scan!=null && scan.index!=cache.index(warehouse)) route=null;
+        route=null;
         stopRemote();
         travel.cancel(client);
         next();
@@ -585,15 +585,24 @@ public final class StoreClient {
         if(wanted<=0) { finish(put?t("ui.item_not_in_inventory","背包中没有该物品"):t("ui.inventory_full","背包已满")); return; }
         key=stock; deposit=put; moved=missed=planned=0;
         allowUnpack=!whole && !put && quick() && !showBoxes();
-        var origin=client.player.blockPosition();
+        if(route==null) route=new StoreRoute(cache.barrels.keySet(),owner.blockPosition(),owner.getDirection(),prefs.store.aisleAxis);
         if(whole) {
-            index().positions(key,true).stream().sorted(Comparator.comparingDouble(origin::distSqr)).forEach(targets::add);
+            queuePickup(index().positions(key,true));
             return;
         }
         queueLoose(stock,put);
     }
     private void queueLoose(Stock stock,boolean put) {
-        looseTargets=index().targets(stock,put,client.player.blockPosition());
-        if(!looseTargets.hasNext() && !allowUnpack && batchTotal==0) finish(put?t("ui.barrels_full","木桶已满"):t("ui.out_of_stock","没有库存"));
+        if(put) looseTargets=index().targets(stock,true,client.player.blockPosition());
+        else queuePickup(index().loosePositions(stock));
+        if(!looseTargets.hasNext() && targets.isEmpty() && !allowUnpack && batchTotal==0)
+            finish(put?t("ui.barrels_full","木桶已满"):t("ui.out_of_stock","没有库存"));
+    }
+    private void queuePickup(Collection<BlockPos> positions) {
+        targets.addAll(positions);
+        double reach=BarrelBuilder.reach(client,prefs);
+        var eye=owner.getEyePosition();
+        route.orderPickup(targets,owner.blockPosition(),p->level.hasChunkAt(p)
+            && StoreWalk.barrelHit(owner,eye,p,reach,route)!=null);
     }
 }

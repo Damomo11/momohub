@@ -1,0 +1,16 @@
+// Shared by the host and the Fabric add-ons. The screen owns the GPU view.
+ext.gui264 = { String line ->
+    if (line.contains('.getTextureManager().register(')) return null
+    line.replace('net.minecraft.client.renderer.texture.DynamicTexture','dev.momohub.v264.PanelTexture')
+        .replace('DynamicTexture','PanelTexture')
+        .replace('minecraft.getTextureManager().release(SNOW_ID)', 'snow.close()')
+        .replace('minecraft.getTextureManager().release(ID)', 'texture.close()')
+        .replace('client.getTextureManager().release(ID)', 'texture.close()')
+        .replaceAll(/extractRenderState\(GuiGraphicsExtractor g,int mx,int my,float (tick|delta)\) \{/,
+            'extractRenderState(GuiGraphicsExtractor g) { int mx=g.mouseX(),my=g.mouseY();')
+        .replaceAll(/extractBackground\(GuiGraphicsExtractor g,int mx,int my,float (tick|delta)\)/,
+            'extractBackground(GuiGraphicsExtractor g)')
+        .replace('extractPanorama(g,tick)', 'extractPanorama(g)')
+        .replace('(g,delta)->','g->').replace('(g, delta) ->','g ->')
+        .replace('(graphics,delta)->','graphics->')
+}

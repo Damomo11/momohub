@@ -21,7 +21,7 @@ def compileSoul = { name, cp ->
         options.compilerArgs.add('-proc:none')
     }
 }
-def core = compileSoul('main',base)
+def core = compileSoul('main',files(base, project(':v264').tasks.compileJava))
 def overlays = ['261','263'].collect { v ->
     def stub = compileSoul("stubs$v",base)
     compileSoul("mc$v",files(stub,core,base))

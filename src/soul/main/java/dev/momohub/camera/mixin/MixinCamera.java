@@ -12,7 +12,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 @Mixin(Camera.class)
 public abstract class MixinCamera {
 
-    @Inject(method = "getFluidInCamera", at = @At("HEAD"), cancellable = true)
+    @Inject(method = {"getFluidInCamera", "getFogType"}, at = @At("HEAD"), cancellable = true)
     private void momohub_camera$disableFluidFog(CallbackInfoReturnable<FogType> cir) {
         if (CameraState.isActive() && Configs.options.clearVision) {
             cir.setReturnValue(FogType.NONE);

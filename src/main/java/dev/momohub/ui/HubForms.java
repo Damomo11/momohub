@@ -28,11 +28,13 @@ final class HubForms {
                     new Toggle(t("ui.cushion_travel","坐垫 / 地毯移动"),()->p.store.cushion,v->p.store.cushion=v),
                     new Numeric(t("ui.sync_radius","同步半径"),"格",1,128,1,true,()->p.store.radius,v->p.store.radius=v,
                         new Action(t("ui.sync","开始同步"),p.syncStore)),
-                    new Actions(t("ui.right_click_a_synced_barrel_to_open_storage","右键已扫描的木桶，自动打开库存页面"),List.of()))),
+                    new Choice(t("store.aisle_axis","通道朝向"),List.of(t("store.axis_auto","自动"),
+                        t("store.axis_x","X 轴（东西）"),t("store.axis_z","Z 轴（南北）")),()->p.store.aisleAxis,v->p.store.aisleAxis=v))),
                 new Section(t("ui.reach","交互距离"),()->List.of(
                     new Toggle(t("store.auto_reach","自动读取 · %s",p.storeReach.get()),()->p.store.autoReach,v->p.store.autoReach=v),
-                    new Numeric(t("ui.manual_reach","手动距离"),"格",1,64,1,true,()->p.store.reach,v->{p.store.reach=v;p.store.autoReach=false;}))),
-                new Section(t("ui.build_an_aisle","密集仓库建造"),()->List.of(
+                    new Numeric(t("ui.manual_reach","手动距离"),"格",1,64,1,true,()->p.store.reach,v->{p.store.reach=v;p.store.autoReach=false;}),
+                    new Actions(t("ui.right_click_a_synced_barrel_to_open_storage","右键已扫描的木桶，自动打开库存页面"),List.of()))),
+                new Section(t("ui.build_an_aisle","建造"),()->List.of(
                     new Numeric(t("ui.placement_reach_limit","试放上限"),"格",2,64,1,true,()->p.store.probeLimit,v->p.store.probeLimit=v),
                     new Actions(t("store.aisle_preview","通道宽 1 格、高 2 格 · %s",p.storePlan.get()),List.of(new Action(t("ui.build","开始建造"),p.buildStore))),
                     new Actions(t("ui.face_down_the_aisle_from_its_entrance_move_or_open_a_menu_to_sto","站在入口面朝通道，移动或打开菜单可停止"),List.of()))),

@@ -1057,8 +1057,34 @@ class HubTest {
         for(String version:new String[]{"26.1","26.1.1","26.1.2"}) assertEquals("dev.momohub.",VersionAdapter.prefix(version));
         assertEquals("dev.momohub.v262.",VersionAdapter.prefix("26.2"));
         assertEquals("dev.momohub.v263.",VersionAdapter.prefix("26.3"));
+        for (String game : java.util.List.of("26.4", "26.4.1")) {
+            assertEquals("dev.momohub.v264.", VersionAdapter.prefix(game));
+            assertTrue(GhastMixinPlugin.select(game,true).contains("v264.DispatcherMixin"));
+            assertEquals(java.util.List.of("v264.MerchantOffersMixin"),TradeMixinPlugin.select(game,true));
+            assertEquals(java.util.List.of("v264.TweakerooMixin"),ShulkerMixinPlugin.select(game,"tweakeroo"::equals));
+        }
         assertEquals("Ctrl+Alt+Shift+G",Keys.combo(new KeyEvent(71,0,7)));
         assertEquals("左Shift",Keys.combo(new KeyEvent(340,0,1)));
+    }
+
+    @Test void aisleAxisPersistsAndResets(@TempDir Path dir) throws Exception {
+        var file=dir.resolve("prefs.json");
+        var data=Preferences.load(file);
+        assertEquals(0,data.store.aisleAxis);
+        var view=new Hub(data,new Updates(null,null),()->{});
+        view.paint(canvas);
+        for(int[] point:new int[][]{{133,551},{660,532},{484,346}}) {
+            assertTrue(view.click(point[0],point[1],0));
+            view.release(point[0],point[1],0);
+            view.paint(canvas);
+        }
+        assertEquals(2,data.store.aisleAxis);
+        var saved=Preferences.load(file);
+        assertEquals(2,saved.store.aisleAxis);
+        saved.resetModule("store");
+        assertEquals(0,saved.store.aisleAxis);
+        Files.writeString(file,"{\"store\":{\"aisleAxis\":7}}");
+        assertEquals(0,Preferences.load(file).store.aisleAxis);
     }
 
     @Test void storeConfigAndAction(@TempDir Path dir) {

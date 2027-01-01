@@ -7,4 +7,4 @@ pluginManagement {
 }
 
 rootProject.name = 'momohub'
-include 'legacy', 'v262', 'v263'
+include 'legacy', 'v262', 'v263', 'v264'

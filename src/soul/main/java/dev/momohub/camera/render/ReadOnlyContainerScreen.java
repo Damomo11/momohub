@@ -242,7 +242,9 @@ public final class ReadOnlyContainerScreen {
     private static void fillContainer(Minecraft mc, CompoundTag nbt, SimpleContainer container, int offset, int size) {
         NonNullList<ItemStack> items = NonNullList.withSize(size, ItemStack.EMPTY);
         ContainerHelper.loadAllItems(
-                TagValueInput.create(ProblemReporter.DISCARDING, mc.level.registryAccess(), nbt),
+                dev.momohub.camera.compat.McCompat.MC264
+                        ? dev.momohub.v264.CameraCompat.input(mc.level.registryAccess(), nbt)
+                        : TagValueInput.create(ProblemReporter.DISCARDING, mc.level.registryAccess(), nbt),
                 items
         );
         for (int i = 0; i < size; i++) {

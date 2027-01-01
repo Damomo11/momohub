@@ -37,6 +37,7 @@ def adapter = tasks.register('compileCarpetAdapter', JavaCompile) {
 
 def carpetJars = layout.buildDirectory.dir('carpet/resources')
 def packageCarpet = tasks.register('packageAutoCarpet') {
+    inputs.file('build.gradle')
     dependsOn adapter
     inputs.dir(unpacked)
     inputs.dir(adapter.flatMap { it.destinationDirectory })
@@ -56,6 +57,7 @@ def packageCarpet = tasks.register('packageAutoCarpet') {
                 new ZipOutputStream(new File(dir, "momohub-autocarpet-${version}.jar").newOutputStream()).withCloseable { zip ->
                     def metadata = new JsonSlurper().parse(original.getInputStream(original.getEntry('fabric.mod.json')))
                     metadata.remove('entrypoints')
+                    if (version == '26.3') metadata.depends.minecraft = '>=26.3 <=26.4.1'
                     metadata.remove('suggests')
                     metadata.remove('jars')
                     metadata.name = 'MomoHub AutoCarpet'
@@ -65,7 +67,12 @@ def packageCarpet = tasks.register('packageAutoCarpet') {
                     original.entries().each { entry ->
                         if (!entry.directory
                             && !entry.name.matches('fabric[.]mod[.]json|com/autocarpet/(AutoCarpet|ConfigManager)[.]class|com/autocarpet/(gui|integration|debug)/.*'))
-                            write(zip, entry.name, original.getInputStream(entry).withCloseable { it.bytes })
+                        {
+                            def bytes = original.getInputStream(entry).withCloseable { it.bytes }
+                            if (version == '26.3' && entry.name == 'com/autocarpet/util/PlaceUtils.class')
+                                bytes = project.updateCarpetClamp(bytes)
+                            write(zip, entry.name, bytes)
+                        }
                     }
                     def classes = adapter.get().destinationDirectory.get().asFile
                     fileTree(classes).files.sort().each { cls ->

@@ -15,14 +15,38 @@ import net.minecraft.world.phys.shapes.VoxelShape;
 
 final class StoreWalk {
     private static final Direction[] CARDINALS={Direction.NORTH,Direction.SOUTH,Direction.WEST,Direction.EAST};
-    private final Deque<Vec3> path=new ArrayDeque<>();
-    private double closest;
+    private final Deque<Vec3> path;
+    private double closest=Double.POSITIVE_INFINITY;
     private int stalled;
     // A diameter of 256 blocks at maximum scan radius, plus room for detours.
     private static final int MAX_STEPS=320;
+    private static final double ARRIVAL_SQR=.09*.09;
 
-    void stop() { path.clear(); stalled=0; }
+    StoreWalk() { this(List.of()); }
+    StoreWalk(Collection<Vec3> steps) { path=new ArrayDeque<>(steps); }
+
+    void stop() { path.clear(); stalled=0; closest=Double.POSITIVE_INFINITY; }
     boolean moving() { return !path.isEmpty(); }
+
+    static boolean atStation(BlockPos station,BlockPos feet) {
+        return station!=null && station.getX()==feet.getX() && station.getZ()==feet.getZ();
+    }
+
+    // Once the last planned stand is reached the caller has already tested the
+    // actual eye ray. Replanning here would exclude this cell and send us back.
+    boolean advance(Vec3 feet) {
+        if(!moving()) return false;
+        double distance=path.getFirst().distanceToSqr(feet);
+        if(distance<(path.size()==1?ARRIVAL_SQR:.05)) {
+            path.remove();
+            stalled=0;
+            closest=Double.POSITIVE_INFINITY;
+        } else if(distance<closest-.001) {
+            closest=distance;
+            stalled=0;
+        } else if(++stalled>=20) stop();
+        return moving();
+    }
 
     static BlockHitResult barrelHit(LocalPlayer player,Vec3 eye,BlockPos barrel,double reach,StoreRoute route) {
         if(new AABB(barrel).distanceToSqr(eye)>reach*reach) return null;
@@ -64,21 +88,7 @@ final class StoreWalk {
     boolean step(Minecraft client,BlockPos goal,double reach,StoreRoute route) {
         var player=client.player;
         if(player.isPassenger() || player.getAbilities().flying || player.isInWater() || player.isInLava()) return false;
-        if(moving()) {
-            double distance=path.peek().distanceToSqr(player.position());
-            if(distance<.05) {
-                path.remove();
-                stalled=0;
-                closest=Double.POSITIVE_INFINITY;
-            } else if(distance<closest-.005) {
-                closest=distance;
-                stalled=0;
-            } else if(++stalled>=20) {
-                stop();
-                return false;
-            }
-            if(moving()) return true;
-        }
+        if(moving()) return advance(player.position());
         if(!player.onGround()) return false;
         plan(player,goal,reach,route);
         return moving();
@@ -107,6 +117,18 @@ final class StoreWalk {
     private void plan(LocalPlayer player,BlockPos goal,double reach,StoreRoute route) {
         double eyeHeight=player.getEyeY()-player.getY();
         var start=player.blockPosition();
+        var station=route.station(goal,start.getY());
+        var center=new Vec3(start.getX()+.5,player.getY(),start.getZ()+.5);
+        if(atStation(station,start)) {
+            // Don't search adjacent sections for a barrel beyond the aisle's reach.
+            if(center.distanceToSqr(player.position())>=ARRIVAL_SQR &&
+                barrelHit(player,center.add(0,eyeHeight,0),goal,reach,route)!=null) {
+                path.add(center);
+                closest=Double.POSITIVE_INFINITY;
+            }
+            return;
+        }
+        var destination=station==null?goal:station;
         var queue=new PriorityQueue<Node>(Comparator.comparingDouble(Node::score).thenComparingInt(n->-n.steps));
         var best=new HashMap<BlockPos,Integer>();
         queue.add(new Node(start,player.position(),null,0,0));
@@ -114,7 +136,8 @@ final class StoreWalk {
         for(int searched=0;searched<4096 && !queue.isEmpty();searched++) {
             var current=queue.remove();
             if(current.steps>best.get(current.pos)) continue;
-            if(current.previous!=null && barrelHit(player,current.feet.add(0,eyeHeight,0),goal,reach,route)!=null) {
+            if(current.previous!=null && (station!=null ? atStation(station,current.pos)
+                : barrelHit(player,current.feet.add(0,eyeHeight,0),goal,reach,route)!=null)) {
                 for(var node=current;node.previous!=null;node=node.previous) path.addFirst(node.feet);
                 closest=Double.POSITIVE_INFINITY;
                 return;
@@ -128,7 +151,7 @@ final class StoreWalk {
                 next=BlockPos.containing(feet);
                 if(best.getOrDefault(next,Integer.MAX_VALUE)<=current.steps+1) continue;
                 best.put(next,current.steps+1);
-                var score=current.steps+1+Math.abs(next.getX()-goal.getX())+Math.abs(next.getZ()-goal.getZ());
+                var score=current.steps+1+Math.abs(next.getX()-destination.getX())+Math.abs(next.getZ()-destination.getZ());
                 queue.add(new Node(next,feet,current,current.steps+1,score));
             }
         }

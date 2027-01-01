@@ -26,7 +26,7 @@ public final class CarpetSession {
     public CarpetSession(Preferences prefs,FabricLoader loader) {
         this.prefs=prefs;
         String game=loader.getModContainer("minecraft").orElseThrow().getMetadata().getVersion().getFriendlyString();
-        if(game.equals("1.21.11")) prefs.carpetUnavailable=t("ui.map_printing_requires_minecraft_26_1_26_3","自动地毯画需要 Minecraft 26.1–26.3");
+        if(game.equals("1.21.11")) prefs.carpetUnavailable=t("ui.map_printing_requires_minecraft_26_1_26_3","自动地毯画需要 Minecraft 26.1–26.4.1");
         else if(!loader.isModLoaded("litematica") || !loader.isModLoaded("malilib"))
             prefs.carpetUnavailable=t("ui.install_litematica_and_malilib","需要安装 Litematica 和 MaLiLib");
         else {

@@ -56,7 +56,9 @@ public final class ReachHelper {
         if (lastRequested == target) {
             return;
         }
-        if (player.connection.getCommands().getRoot().getChild("attribute") == null) {
+        if (dev.momohub.camera.compat.McCompat.MC264
+                ? !dev.momohub.v264.CameraCompat.hasAttributeCommand(player.connection)
+                : player.connection.getCommands().getRoot().getChild("attribute") == null) {
             return;
         }
         if (isBlockRange) {

@@ -50,7 +50,7 @@ public final class CameraEntityLogic {
 
     public static void updateCameraRotations(LocalPlayer camera, float yawChange, float pitchChange) {
         float yaw = camera.getYRot() + yawChange * 0.15F;
-        float pitch = Mth.clamp(camera.getXRot() + pitchChange * 0.15F, -90F, 90F);
+        float pitch = Math.clamp(camera.getXRot() + pitchChange * 0.15F, -90F, 90F);
         setCameraRotations(camera, yaw, pitch);
     }
 

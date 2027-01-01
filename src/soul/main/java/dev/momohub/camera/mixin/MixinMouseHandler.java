@@ -33,7 +33,7 @@ public abstract class MixinMouseHandler {
         }
         if (yOffset == 0 || !Configs.options.controlScroll.getAsBoolean()) return;
         double delta = Math.signum(yOffset) * 0.1D;
-        double next = Mth.clamp((Configs.options.speed / 100.0) + delta, 0.05D, 10.0D);
+        double next = Math.clamp((Configs.options.speed / 100.0) + delta, 0.05D, 10.0D);
         next = Math.round(next * 100.0D) / 100.0D;
         Configs.setSpeed(next);
         this.minecraft.player.sendOverlayMessage(

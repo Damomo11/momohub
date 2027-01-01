@@ -116,4 +116,5 @@ final class StoreIndex {
     Set<BlockPos> positions(Stock key,boolean whole) {
         return (whole?fullAt:packedAt).getOrDefault(key,Set.of());
     }
+    Set<BlockPos> loosePositions(Stock key) { return looseAt.getOrDefault(key,Set.of()); }
 }
